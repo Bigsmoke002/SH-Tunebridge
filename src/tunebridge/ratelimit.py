@@ -89,7 +89,7 @@ def _delay(lim: _Limit, now: float) -> float:
         lim.hits.popleft()
     d = 0.0
     if len(lim.hits) >= lim.count:
-        d = lim.hits[0] + lim.window - now
+        d = lim.hits[-lim.count] + lim.window - now     # nicht hits[0]: hinten stehen auch schon vergebene, künftige Plätze
     if lim.hits and lim.gap:
         d = max(d, lim.hits[-1] + lim.gap - now)
     return max(0.0, d)
@@ -166,7 +166,7 @@ def state() -> list[dict]:
             _delay(lim, now)
             out.append({"id": k, "label": lim.label, "paused": round(max(0.0, lim.paused_until - now)),
                         "reason": lim.reason if lim.paused_until > now else "",
-                        "used": len(lim.hits), "limit": lim.count, "window": lim.window})
+                        "used": sum(h <= now for h in lim.hits), "limit": lim.count, "window": lim.window})
     return out
 
 
