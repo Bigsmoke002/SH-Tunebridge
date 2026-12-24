@@ -114,7 +114,8 @@ Aufgenommen und gesendet wird **nur**, wenn du auf den Kreis „Erkennen“ klic
 „Durchgehend“ startet von sich aus nichts; erst der Klick startet das Erkennen, der nächste Klick beendet es.
 Die Pegelanzeige für Desktop-Audio wird nur auf deinem Rechner berechnet. Tempo, Tonart und Energie
 misst die App ebenfalls nur lokal an der öffentlichen 30-s-Hörprobe (Deezer); die Hörprobe wird dafür nur im
-Arbeitsspeicher dekodiert und nicht gespeichert – gespeichert werden nur die drei Zahlen. Das Mikrofon wird nur
+Arbeitsspeicher dekodiert und nicht gespeichert – gespeichert werden nur die Messwerte (Tempo samt möglicher
+Alternativen, Tonart, Energie und wie sicher die Messung ist). Das Mikrofon wird nur
 während einer Erkennung oder beim Mikrofontest („Testen (10 s, bleibt auf dem PC)“) geöffnet.
 
 Wählst du unter „Gerät“ eine einzelne **Anwendung** (z. B. nur den Browser), wird nur deren Ton
@@ -259,7 +260,7 @@ danach bei Deezer gesucht. Deine Bibliothek, deine eigenen Einordnungen und die 
 geladen) werden nur auf deinem Rechner ausgewertet und verlassen ihn nicht. Dabei sehen die Dienste wie bei jeder
 Abfrage deine IP-Adresse. Für Tempo, Tonart und Energie wird – nur wenn die gewählte Stufe oder ein eigener
 Filter es braucht – die offizielle 30-s-Hörprobe gestreamt und im Arbeitsspeicher ausgewertet (höchstens 150 pro Mix);
-gespeichert werden wie beim Set-Planer nur die drei Zahlen.
+gespeichert werden wie beim Set-Planer nur die Messwerte.
 
 Es gibt **keinen Suchverlauf**: Suchergebnisse und der fertige Mix bleiben nur im Arbeitsspeicher (höchstens 6 Stunden)
 und werden erst gespeichert, wenn du „Als Playlist speichern“ wählst – dann als normale lokale Playlist. Deine zuletzt

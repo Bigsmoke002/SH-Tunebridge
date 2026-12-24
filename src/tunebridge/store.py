@@ -615,6 +615,14 @@ def song_get(keys: list[str]) -> tuple[dict, dict, float] | None:
     return (json.loads(r["track"]), json.loads(r["extra"]), r["ts"]) if r else None
 
 
+def song_genre(keys: list[str]) -> str | None:
+    """Hauptgenre eines schon bestimmten Songs (für Aufrufe, die nur Künstler und Titel kennen)."""
+    with _conn() as c:
+        r = c.execute("SELECT json_extract(track,'$.genre') g FROM songs "
+                      f"WHERE key IN ({','.join('?' * len(keys))}) ORDER BY ts DESC LIMIT 1", keys).fetchone()
+    return r["g"] if r else None
+
+
 def song_origins() -> dict[str, dict]:
     """Herkunft der Genres im Song-Speicher: Schlüssel -> {genre_source, genre_hint}."""
     with _conn() as c:

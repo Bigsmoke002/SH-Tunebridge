@@ -11,6 +11,10 @@ Der Updater installiert nur signierte Versionen.
 - **„Neu einordnen“ wirkt jetzt auch auf Songs in Playlists** (*Einstellungen › Gelernte Genres*). Bisher erreichte der
   Knopf sie meist nicht. Er ändert nur die Genre-Angabe: Songs bleiben in ihren Playlists, von Hand festgelegte Genres
   bleiben unverändert, und ohne Klick wird nichts neu eingeordnet.
+- **Tempo genauer gemessen.** Breakbeats kamen oft mit zwei Dritteln des Tempos heraus (Drum & Bass mit 116 statt
+  174 BPM). Geprüft an 1 109 Songs mit Tempo-Angabe von Deezer, ohne das Genre zu kennen: 96 statt 78 % richtig, bei
+  Drum & Bass 99 statt 70 % (halbes oder doppeltes Tempo zählt als richtig). Unpassende ältere Messwerte misst die App
+  beim nächsten Gebrauch einmal nach.
 
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede

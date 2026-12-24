@@ -14,7 +14,7 @@ Ablauf (ein Auftrag im Hintergrund, wie beim Set-Planer):
 Datenschutz/Bedingungen: An Deezer gehen nur Künstler-Kennungen bzw. Künstlernamen, an MusicBrainz/Last.fm nur die
 Genre-Tags (z. B. „liquid funk“). Ergebnisse bleiben
 nur im Arbeitsspeicher (Aufträge 6 Std., Deezer-Antworten 1 Std.); gespeichert wird erst, wenn du „Als Playlist
-speichern“ wählst. Kein Suchverlauf. Hörproben werden nur gestreamt; gemessen werden wie überall nur drei Zahlen.
+speichern“ wählst. Kein Suchverlauf. Hörproben werden nur gestreamt; gespeichert werden wie überall nur Messwerte.
 Nichts davon geht an den Server des Entwicklers oder in die Gemeinschafts-Genre-Datenbank.
 """
 from __future__ import annotations
@@ -506,7 +506,7 @@ def _octave_dist(a: float, b: float) -> float:
 
 def ref_tempo(meas: list[tuple[float, float]]) -> float | None:
     """Ziel-Tempo aus Messungen (BPM, Sicherheit) – Abstimmung statt Median.
-    Die Messung an 30-s-Hörproben verrutscht bei schneller Musik gern: halbes Tempo (DnB 174 -> 87) oder 2/3
+    Die Messung an 30-s-Hörproben verrutscht bei schneller Musik gern: halbes Tempo (DnB 174 -> 87), selten 2/3
     (174 -> 116). Deshalb gewinnt die Tempo-Gruppe (halb/doppelt zusammengefasst, ±4 %) mit dem meisten Gewicht;
     einzelne Ausreißer verschieben das Ziel nicht. Danach die Lage: Liegt mindestens ein Viertel der Messungen der
     Gruppe in der doppelten Lage und bleibt die unter 185 BPM, gilt die doppelte (DnB/Dubstep werden oft halb gemessen)."""
@@ -620,7 +620,8 @@ def _measure(job: dict, items: list[dict], ref_first: list[dict]) -> None:
         if job["cancel"] or limited.is_set():
             return
         t = Track(title=it["title"], artists=it["artists"], isrc=it.get("isrc"), ids=it.get("ids") or {},
-                  preview_url=it.get("preview_url"))
+                  preview_url=it.get("preview_url"),
+                  genre=job["genre"]["genre"] if job.get("genre") and it.get("seed") else None)   # bestätigter Genre-Treffer
         with ratelimit.patient():            # gilt je Thread
             try:
                 f = audiofeat.features(t)
