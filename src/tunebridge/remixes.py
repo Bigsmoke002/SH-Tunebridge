@@ -10,9 +10,9 @@ lokalen Zwischenspeicher; leere Ergebnisse nicht (sonst bliebe eine kurze Störu
 from __future__ import annotations
 
 import re
-import unicodedata
 
 from . import store
+from .matching import fold
 from .models import Track
 from .versions import _label as _speed_label
 from .versions import main_artist, split_version
@@ -47,9 +47,8 @@ _FEAT = re.compile(r"\s*[\(\[]?\s*(feat\.?|ft\.?|featuring|with)\s+[^\)\]]*[\)\]
 
 
 def _norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
-    s = s.replace("&", " and ")
-    return re.sub(r"[^a-z0-9]+", "", s)
+    n = fold(s or "").casefold().replace("&", " and ")
+    return re.sub(r"[^a-z0-9\u0080-\U0010ffff]+", "", n) or re.sub(r"\s+", "", (s or "").casefold())   # „???“ nie leer
 
 
 # Klammer-/Strich-Teile, die eine Version beschreiben (alles andere gehört zum Titel, z. B. „Blue (Da Ba Dee)“)

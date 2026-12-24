@@ -31,35 +31,51 @@ def _key(url: str | None, isrc: str | None, deezer: str | None, artist: str, tit
     return hashlib.sha1(basis.encode()).hexdigest()[:20]
 
 
-def _fresh_deezer_urls(isrc: str | None, deezer: str | None, artist: str, title: str) -> list[str]:
-    """Aktuelle (nicht abgelaufene) Deezer-Vorschau-Links."""
+def _api(url: str) -> dict:
+    """Deezer-Aufruf. „Zu viele Anfragen“ (HTTP 429 oder Fehlercode 4 trotz HTTP 200) und Server-Fehler werfen –
+    sonst sähe das aus wie „Song hat keine Hörprobe“."""
+    r = _http.get(url)
+    if r.status_code in (403, 429) or r.status_code >= 500:
+        r.raise_for_status()
+    d = r.json()
+    if isinstance(d, dict) and (d.get("error") or {}).get("code") == 4:
+        p = ratelimit.blocked("deezer", None, "Quota limit exceeded")
+        raise ratelimit.LimitReached("deezer", p, f"Deezer-Limit erreicht – Pause {round(p)} s")
+    return d if isinstance(d, dict) else {}
+
+
+def _fresh_deezer_urls(isrc: str | None, deezer: str | None, artist: str, title: str, strict: bool = False) -> list[str]:
+    """Aktuelle (nicht abgelaufene) Deezer-Vorschau-Links. [] = keine – oder Limit/Netzfehler; strict=True wirft
+    die Fehler (httpx.HTTPError, ValueError, KeyError, LimitReached), damit man beides unterscheiden kann."""
     out = []
     try:
         if deezer:
-            d = _http.get(f"https://api.deezer.com/track/{deezer}").json()
+            d = _api(f"https://api.deezer.com/track/{deezer}")
             if d.get("preview"):
                 out.append(d["preview"])
         if isrc and not out:
-            d = _http.get(f"https://api.deezer.com/track/isrc:{isrc}").json()
+            d = _api(f"https://api.deezer.com/track/isrc:{isrc}")
             if d.get("preview"):
                 out.append(d["preview"])
         if not out and artist and title:
             from .enrich import deezer as dz_lookup
             from .recognize.engines import Recognition
-            d = dz_lookup(Recognition("preview", title, [artist], isrc=isrc))
+            d = dz_lookup(Recognition("preview", title, [artist], isrc=isrc), strict=strict)
             if d.get("preview"):
                 out.append(d["preview"])
-    except (httpx.HTTPError, ValueError, ratelimit.LimitReached):
-        pass
+    except (httpx.HTTPError, ValueError, KeyError, ratelimit.LimitReached):
+        if strict:
+            raise
     return out
 
 
 def _download(url: str) -> bytes | None:
+    """Hörprobe nur in den Arbeitsspeicher laden. None = nicht ladbar; wirft LimitReached bei Deezer-Limit."""
     try:
         r = _http.get(url)
         if r.status_code == 200 and len(r.content) > 10_000:
             return r.content
-    except (httpx.HTTPError, ratelimit.LimitReached):
+    except httpx.HTTPError:
         pass
     return None
 

@@ -150,6 +150,40 @@ def test_save_and_errors():
         mixgen.start([], {})
 
 
+def test_mixing_again_brings_other_songs(fake_deezer):
+    """„Neu mischen“ holt andere Songs aus demselben Fund – ohne neue Abfrage, bis alle einmal dran waren."""
+    j, _ = run({"level": "locker", "count": 8})
+    mixgen._jobs["t"] = j
+    n, zuerst, gezeigt = len(j["items"]), list(j["order"]), set(j["order"])
+    now, runden = zuerst, 0
+    while len(gezeigt) < n:
+        r = mixgen.again("t", now)
+        neu = set(r["order"]) - gezeigt
+        assert neu and r["new"] == len(set(r["order"]) - set(now)) and not r["restart"]
+        assert len(neu) == min(8, n - len(gezeigt)) or j["opts"]["per_artist"] < 8     # erst Ungezeigtes, dann auffüllen
+        assert not set(r["order"]) & set(r["reserve"]) and len(set(r["order"])) == len(r["order"])
+        per = {}
+        for i in r["order"]:
+            per[j["items"][i]["artist"]] = per.get(j["items"][i]["artist"], 0) + 1
+        assert max(per.values()) <= j["opts"]["per_artist"]
+        gezeigt |= neu
+        now, runden = r["order"], runden + 1
+        assert runden < 50
+    r = mixgen.again("t", now)
+    assert r["restart"] and r["new"]                              # alles gezeigt: von vorn, aber nicht dieselben von eben
+    assert not fake_deezer                                          # nichts nachgemessen
+
+
+def test_mixing_again_without_more_songs():
+    j, _ = run({"level": "locker", "count": 5})
+    j["items"] = j["items"][:3]
+    j.update(order=[0, 1, 2], reserve=[])
+    mixgen._jobs["t"] = j
+    assert mixgen.again("t", [2, 0, 1])["new"] == 0                # die Oberfläche lässt die Liste dann stehen
+    with pytest.raises(ValueError):
+        mixgen.again("t", [7])
+
+
 def test_api_flow_without_network():
     from fastapi.testclient import TestClient
 
@@ -168,7 +202,10 @@ def test_api_flow_without_network():
     assert "fit" not in j["items"][0] and "rank" not in j["items"][0]      # nur Anzeige-Felder
     d = c.post(f"/api/mix/{jid}/describe", json={"order": j["order"]}).json()
     assert "harmonisch" in d
-    assert c.post(f"/api/mix/{jid}/save", json={"order": j["order"], "name": "API-Mix"}).json()["count"] == 8
+    neu = c.post(f"/api/mix/{jid}/again", json={"order": j["order"]}).json()
+    assert neu["new"] and set(neu["order"]) != set(j["order"])
+    assert c.post(f"/api/mix/{jid}/save", json={"order": neu["order"], "name": "API-Mix"}).json()["count"] == 8
+    assert c.post("/api/mix/unbekannt/again", json={"order": [0]}).status_code == 400
     assert c.get("/api/mix/unbekannt").status_code == 400
 
 

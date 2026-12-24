@@ -1,8 +1,8 @@
 """Begleiter: Symbol in der Statusleiste (Tray) und schwebendes Erkennen-Icon.
 
-Läuft als eigener, schlanker Prozess (nur Qt-Widgets, keine Browser-Engine) und spricht mit dem lokalen
-SH-Tunebridge-Server über HTTP/WebSocket (127.0.0.1). Unter Linux/Wayland startet er über XWayland, weil Wayland
-normalen Fenstern „immer im Vordergrund“ und freies Positionieren nicht erlaubt.
+Läuft als eigener, schlanker Prozess (nur Qt-Widgets, keine Browser-Engine) und spricht mit der App über eine
+direkte Verbindung auf diesem Rechner (ipc.py) – ohne Port. Unter Linux/Wayland startet er über XWayland, weil
+Wayland normalen Fenstern „immer im Vordergrund“ und freies Positionieren nicht erlaubt.
 
 Schwebe-Icon
 * Klick: Musik im Hintergrund erkennen – währenddessen Live-Pegel (echtes Spektrum der Quelle) + Fortschrittsring
@@ -11,7 +11,7 @@ Schwebe-Icon
 
 Sparsam: Das Fenster hat eine feste Größe (kein Umbauen pro Bild), Klicks außerhalb der sichtbaren Teile gehen
 per Maske an die Fenster darunter, und der Zeichen-Takt läuft nur, solange sich etwas bewegt.
-Beendet sich selbst, sobald der Server weg ist oder Tray und Schwebe-Icon ausgeschaltet sind.
+Beendet sich selbst, sobald die App weg ist oder Tray und Schwebe-Icon ausgeschaltet sind.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ import os
 import sys
 import threading
 import time
-import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -36,22 +35,18 @@ LISTEN_S = 10          # Aufnahmedauer (wie /api/companion/scan)
 WARMUP_S = 1.5         # parecord braucht etwas Anlauf
 
 
-def _api(base: str, path: str, body: dict | None = None, timeout: float = 60) -> dict:
-    req = urllib.request.Request(base + path, method="POST" if body is not None else "GET",
-                                 data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read() or b"{}")
+def _api(path: str, body: dict | None = None, timeout: float = 60) -> dict:
+    from . import ipc
+    return ipc.request(path, body, timeout=timeout) or {}
 
 
-def main(port: int = 8765) -> None:
+def main() -> None:
     from PySide6.QtCore import QObject, QPointF, QRect, QRectF, Qt, QTimer, Signal
     from PySide6.QtGui import (QAction, QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QImage,
                                QPainter, QPainterPath, QPen, QRadialGradient, QRegion)
     from PySide6.QtSvg import QSvgRenderer
     from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
-    base = f"http://127.0.0.1:{port}"
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("SH-Tunebridge")
@@ -74,24 +69,22 @@ def main(port: int = 8765) -> None:
 
     # ------------------------------------------------------------ Live-Pegel während des Zuhörens
     def level_loop():
+        from . import ipc
         try:
-            from websockets.sync.client import connect
-        except ImportError:
-            return
-        url = f"ws://127.0.0.1:{port}/ws/level?source={urllib.parse.quote(st['source'])}"
-        try:
-            with connect(url, open_timeout=3, close_timeout=1) as ws:
-                while st["busy"]:
-                    try:
-                        f = json.loads(ws.recv(timeout=1))
-                    except TimeoutError:
-                        continue
-                    if "bands" in f:
-                        st["bands"], st["rms"] = f["bands"], f.get("rms", -90.0)
-                    if f.get("wv"):
-                        st["wv"] = (st["wv"] + f["wv"])[-400:]
-                        st["wv_total"] += len(f["wv"])
-                        st["wv_at"] = time.monotonic()
+            with ipc.Link() as app_:
+                fid = app_.request("POST", "/api/live", {"kind": "level", "source": st["source"]}, 5)[1]["id"]
+                after, over = 0, False
+                while st["busy"] and not over:
+                    r = app_.request("GET", f"/api/live/{fid}?after={after}", None, 5)[1]
+                    after, over = r["next"], r["done"]
+                    for f in r["items"]:
+                        if "bands" in f:
+                            st["bands"], st["rms"] = f["bands"], f.get("rms", -90.0)
+                        if f.get("wv"):
+                            st["wv"] = (st["wv"] + f["wv"])[-400:]
+                            st["wv_total"] += len(f["wv"])
+                            st["wv_at"] = time.monotonic()
+                app_.request("DELETE", f"/api/live/{fid}", None, 5)
         except Exception:  # noqa: BLE001 – ohne Pegel geht es auch (nur Fortschrittsring)
             pass
         st["bands"], st["rms"] = [0.0] * 32, -90.0
@@ -151,7 +144,7 @@ def main(port: int = 8765) -> None:
 
         def run():
             try:
-                r = _api(base, "/api/companion/scan", {}, timeout=120)
+                r = _api("/api/companion/scan", {}, timeout=120)
             except Exception as e:  # noqa: BLE001
                 r = {"found": False, "error": str(e)}
             bus.result.emit(r)
@@ -181,14 +174,14 @@ def main(port: int = 8765) -> None:
     bus.cover.connect(lambda data: bubble.set_cover(QImage.fromData(data)))
 
     def open_app():
-        bg(lambda: _api(base, "/api/window/show", {}, timeout=5))
+        bg(lambda: _api("/api/window/show", {}, timeout=5))
 
     def quit_all():
-        bg(lambda: _api(base, "/api/app/quit", {}, timeout=3))
+        bg(lambda: _api("/api/app/quit", {}, timeout=3))
         QTimer.singleShot(400, app.quit)
 
     def save(patch: dict):
-        bg(lambda: _api(base, "/api/companion", patch, timeout=5))
+        bg(lambda: _api("/api/companion", patch, timeout=5))
 
     # ------------------------------------------------------------ Schwebe-Icon
     def ease(a: float, b: float, k: float) -> float:
@@ -575,12 +568,12 @@ def main(port: int = 8765) -> None:
     def poll():
         def run():
             try:
-                bus.state.emit(_api(base, "/api/companion", timeout=4))
+                bus.state.emit(_api("/api/companion", timeout=4))
             except Exception:  # noqa: BLE001
                 bus.state.emit({"_gone": True})
         bg(run)
     QTimer(app, interval=2500, timeout=poll).start()
-    try:   # Einstellungen vom Start mitgegeben -> Icon sofort zeigen, Akzent/Server-Stand kommt mit der ersten Abfrage
+    try:   # Einstellungen vom Start mitgegeben -> Icon sofort zeigen, Akzent und aktueller Stand kommen mit der ersten Abfrage
         import os
         first = json.loads(os.environ.get("TUNEBRIDGE_COMPANION_CFG") or "{}")
         if first.get("tray") or first.get("bubble"):
@@ -592,4 +585,4 @@ def main(port: int = 8765) -> None:
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 8765)
+    main()

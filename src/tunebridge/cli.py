@@ -131,15 +131,15 @@ def app_window():
 
 
 @app.command(hidden=True)
-def companion(port: int = 8765):
+def companion():
     """Tray-Symbol und Schwebe-Icon (wird von der App selbst gestartet)."""
     from .companion import main
-    main(port)
+    main()
 
 
-@app.command()
+@app.command(hidden=True)
 def ui(port: int = 8765, host: str = "127.0.0.1", browser: bool = True):
-    """Startet die Oberfläche (Erkennen, Reinhören, Einsortieren) im Browser."""
+    """Nur für die Entwicklung: Oberfläche als lokaler Server im Browser. Die App selbst braucht das nicht."""
     import os
     import socket
     import threading
@@ -154,6 +154,11 @@ def ui(port: int = 8765, host: str = "127.0.0.1", browser: bool = True):
             if browser:
                 webbrowser.open(url)
             return
+    from . import ipc
+    if not ipc.claim():
+        con.print("SH-Tunebridge läuft gerade als App – bitte erst beenden (beide würden dieselben Daten bearbeiten).")
+        raise typer.Exit(1)
+    os.environ["TUNEBRIDGE_PORT"] = str(port)      # Anmelde-Rückleitungen landen direkt bei diesem Server
     if browser:
         threading.Timer(1.2, webbrowser.open, args=(url,)).start()
     con.print(f"SH-Tunebridge läuft auf [bold]{url}[/]  (Strg+C beendet)")

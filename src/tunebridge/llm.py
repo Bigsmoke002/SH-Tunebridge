@@ -159,7 +159,7 @@ def _download(job_id: str, url: str, dest: Path, size: int, sha256: str, after=N
         if part.stat().st_size != size or h.hexdigest() != sha256:
             part.unlink(missing_ok=True)
             raise RuntimeError("Prüfsumme stimmt nicht – Datei verworfen, bitte erneut laden")
-        part.rename(dest)
+        part.replace(dest)             # Windows: eine kaputte alte Datei darf das Umbenennen nicht verhindern
         if after:
             after(dest)
         job.update(state="done", speed=0)
@@ -371,7 +371,9 @@ def _start(s: dict) -> None:
     else:
         cmd += ["-ngl", "0", "-t", str(physical_cores())]
     r.log = base_dir() / "server.log"
-    r.proc = subprocess.Popen(cmd, stdout=r.log.open("wb"), stderr=subprocess.STDOUT, **_child_opts(b.parent))
+    from . import osutil
+    with r.log.open("wb") as log:
+        r.proc = osutil.popen_with_app(cmd, stdout=log, stderr=subprocess.STDOUT, **_child_opts(b.parent))
     import atexit
     atexit.register(stop)
     r.model, r.device, r.gpu, r.state, r.error = s["model"], s["device"], s.get("gpu"), "starting", None

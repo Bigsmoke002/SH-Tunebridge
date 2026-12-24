@@ -6,9 +6,30 @@
 <title>SH-Tunebridge</title>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/app.css">
-<script>/* Darstellung vor dem ersten Bild anwenden (kein Aufblitzen); gleiche Logik wie Look.apply in app.js */
+<script>
+/* Was sich die Oberfläche gemerkt hat (Lautstärke, Sortierung …) – kommt aus der App, nicht aus dem Fenster-Speicher */
+window.TB_UI = /*TB_UI*/{};
+/* Eigenes App-Fenster (Linux/macOS): Die Oberfläche spricht direkt mit dem Programm, ohne Server. Zwei Eigenheiten von
+   Qt dabei: Es kann keinen Fehlercode melden (steht im Kopf X-TB-Status), und es erkennt nicht, wo der Inhalt einer
+   Anfrage aufhört – deshalb geht er immer als Ganzes mit genauer Länge hinüber (X-TB-Length, siehe appwindow.py). */
+if (location.protocol === "tunebridge:") (function () {
+  var direct = window.fetch.bind(window), utf8 = new TextEncoder();
+  window.fetch = async function (url, o) {
+    if (o && o.body != null) {
+      var h = new Headers(o.headers || {}), b = o.body;
+      if (b instanceof Blob) { if (b.type && !h.has("Content-Type")) h.set("Content-Type", b.type); b = new Uint8Array(await b.arrayBuffer()); }
+      else if (typeof b === "string") b = utf8.encode(b);
+      else if (b instanceof ArrayBuffer) b = new Uint8Array(b);
+      h.set("X-TB-Length", b.byteLength);
+      o = Object.assign({}, o, { headers: h, body: b.byteLength ? b : undefined });
+    }
+    var r = await direct(url, o), code = +r.headers.get("x-tb-status") || r.status;
+    return code === r.status ? r : new Response(code === 204 || code === 304 ? null : r.body, { status: code, headers: r.headers });
+  };
+})();
+/* Darstellung vor dem ersten Bild anwenden (kein Aufblitzen); gleiche Logik wie Look.apply in app.js */
 (function () { try {
-  var c = JSON.parse(localStorage.getItem("tb:look") || "{}"), r = document.documentElement;
+  var c = window.TB_UI.look || {}, r = document.documentElement;
   var m = c.mode === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "hell" : "dunkel") : (c.mode || "dunkel");
   r.dataset.theme = m; if (c.palette) r.dataset.palette = c.palette; if (c.radius) r.dataset.radius = c.radius;
   if (c.density) r.dataset.density = c.density; if (c.motion === false) r.dataset.motion = "aus";
@@ -37,44 +58,16 @@
     </div>
 
     <div class="side-scroll" id="sideScroll">
-    <nav class="nav" id="nav">
-      <button type="button" class="nav-label nav-fold" data-fold="lib" aria-expanded="true"><span>Bibliothek</span><i data-icon="chevron"></i></button>
-      <div class="fold-body" data-fold-body="lib">
-        <a href="#/listen" data-view="listen"><i data-icon="wave"></i><span>Erkennen</span><b class="live-dot" id="liveDot"></b></a>
-        <a href="#/history" data-view="history"><i data-icon="clock"></i><span>Verlauf</span><em id="cntHistory"></em></a>
-        <a href="#/stats" data-view="stats"><i data-icon="chart"></i><span>Statistik</span></a>
-        <a href="#/playlists" data-view="playlists"><i data-icon="stack"></i><span>Playlists</span><em id="cntPlaylists"></em></a>
-      </div>
-      <button type="button" class="nav-label nav-fold" data-fold="tools" aria-expanded="true"><span>Werkzeuge</span><i data-icon="chevron"></i></button>
-      <div class="fold-body" data-fold-body="tools">
-        <a href="#/services" data-view="services"><i data-icon="grid"></i><span>Dienste</span></a>
-        <a href="#/inbox" data-view="inbox"><i data-icon="inbox"></i><span>Neu für dich</span><em id="cntInbox"></em></a>
-        <a href="#/links" data-view="links"><i data-icon="external"></i><span>Link einfügen</span></a>
-        <a href="#/discover" data-view="discover"><i data-icon="compass"></i><span>Entdecken</span></a>
-        <a href="#/mix" data-view="mix"><i data-icon="shuffle"></i><span>Mix erstellen</span></a>
-        <a href="#/share" data-view="share"><i data-icon="share"></i><span>Teilen</span></a>
-        <a href="#/directory" data-view="directory"><i data-icon="globe"></i><span>Verzeichnis</span></a>
-        <a href="#/genredb" data-view="genredb"><i data-icon="tag"></i><span>Genre-Datenbank</span></a>
-        <a href="#/setplan" data-view="setplan"><i data-icon="disc"></i><span>Set-Planer</span></a>
-        <a href="#/dupes" data-view="dupes"><i data-icon="dupe"></i><span>Doppelte Songs</span></a>
-        <a href="#/split" data-view="split"><i data-icon="split"></i><span>Aufteilen</span></a>
-        <a href="#/transfer" data-view="transfer"><i data-icon="transfer"></i><span>Übertragen</span></a>
-      </div>
-    </nav>
-
-    <button type="button" class="nav-label nav-fold nav-label--svc hidden" data-fold="svc" id="sideSvcLabel" aria-expanded="true"><span>Deine Dienste</span><i data-icon="chevron"></i></button>
-    <div class="side-services fold-body" id="sideServices" data-fold-body="svc"></div>
-
-    <div class="side-pl-head"><button type="button" class="nav-label nav-fold nav-label--pl" data-fold="pl" aria-expanded="true"><span>Deine Playlists</span><i data-icon="chevron"></i></button>
-      <button type="button" class="icon-btn side-sort" id="sideSort" title="Playlists sortieren" aria-label="Playlists sortieren"><i data-icon="sort"></i></button></div>
-    <div class="side-playlists fold-body" id="sidePlaylists" data-fold-body="pl"></div>
+      <nav class="nav" id="nav" aria-label="Bereiche"></nav>
+      <div class="side-pl-head"><button type="button" id="sidePlFold" aria-expanded="true" title="Playlists ein-/ausklappen">Deine Playlists</button>
+        <button type="button" class="icon-btn side-sort" id="sideSort" title="Playlists sortieren" aria-label="Playlists sortieren"><i data-icon="sort"></i></button></div>
+      <div class="side-playlists" id="sidePlaylists"></div>
     </div>
 
     <div class="sidebar-foot">
       <a href="#/settings?update=1" class="update-pill hidden" id="updatePill"><i data-icon="download"></i><span>Update verfügbar</span><em id="updateVer"></em></a>
-      <a href="#/settings" data-view="settings" class="foot-link"><i data-icon="sliders"></i><span>Einstellungen</span></a>
-      <a href="#/settings?tab=traffic" class="traffic-pill" id="trafficPill" title="Datenverbrauch – gerade und heute"></a>
-      <div class="machine" id="machine"></div>
+      <nav class="nav" id="navSet" aria-label="Einstellungen"></nav>
+      <div class="foot2"><a href="#/settings?tab=erkenner" id="engState"></a><a href="#/settings?tab=traffic" class="traffic-pill" id="trafficPill"></a></div>
     </div>
   </aside>
 

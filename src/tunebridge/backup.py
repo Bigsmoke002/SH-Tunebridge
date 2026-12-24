@@ -9,7 +9,8 @@ Ein Backup ist eine einzelne Datei `tunebridge-<rechner>-<datum>.tbbackup` (ZIP)
 Wiederherstellen:
   replace – Datenbank komplett durch das Backup ersetzen (neuer Rechner)
   merge   – Backup zu den vorhandenen Daten hinzufügen (z.B. zwei Rechner zusammenführen)
-Vor jeder Wiederherstellung wird automatisch eine Sicherung des aktuellen Stands angelegt.
+Vor jeder Wiederherstellung wird automatisch eine Sicherung des aktuellen Stands angelegt, ebenso bevor ein
+Update die Datenbank umrechnet (before_migration).
 """
 
 from __future__ import annotations
@@ -52,19 +53,45 @@ def _snapshot_db(dest: Path) -> None:
 
 
 def create(include_keys: bool = False, kind: str = "manuell", dest_dir: Path | None = None) -> Path:
-    dest_dir = dest_dir or backup_dir()
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    suffix = "" if kind == "manuell" else f"-{kind}"
-    out = dest_dir / f"tunebridge-{store.HOST}-{stamp}{suffix}{SUFFIX}"
-    tmp_out = out.with_suffix(".part")
     with tempfile.TemporaryDirectory() as td:
         snap = Path(td) / "tunebridge.db"
         _snapshot_db(snap)
-        manifest = {
-            "format": FORMAT, "app_version": __version__, "created": time.time(), "host": store.HOST,
-            "kind": kind, "schema": store.SCHEMA_VERSION, "stats": store.stats(),
-            "includes_keys": bool(include_keys and config.CONFIG_FILE.exists()),
-        }
+        return _pack(snap, dest_dir or backup_dir(), kind, store.stats(), include_keys)
+
+
+def before_migration(c: sqlite3.Connection) -> Path:
+    """Sicherung des alten Stands über die offene Verbindung [c] – ohne store._conn(), denn das würde gerade
+    umstellen. Ist der eingestellte Ordner nicht erreichbar (Platte fehlt), landet sie im Daten-Ordner."""
+    with tempfile.TemporaryDirectory() as td:
+        snap = Path(td) / "tunebridge.db"
+        dst = sqlite3.connect(snap)
+        try:
+            c.backup(dst)
+        finally:
+            dst.close()
+        try:
+            return _pack(snap, backup_dir(), "vor-umstellung", store.stats(c))
+        except OSError:
+            fallback = config.DATA / "backups"
+            fallback.mkdir(parents=True, exist_ok=True)
+            return _pack(snap, fallback, "vor-umstellung", store.stats(c))
+
+
+def _pack(snap: Path, dest_dir: Path, kind: str, stats: dict, include_keys: bool = False) -> Path:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    suffix = "" if kind == "manuell" else f"-{kind}"
+    name, n = f"tunebridge-{store.HOST}-{stamp}", 1
+    out = dest_dir / f"{name}{suffix}{SUFFIX}"
+    while out.exists():                  # zwei in derselben Sekunde: nie eine Sicherung überschreiben (Windows bräche ab)
+        n += 1
+        out = dest_dir / f"{name}-{n}{suffix}{SUFFIX}"
+    tmp_out = out.with_suffix(".part")
+    manifest = {
+        "format": FORMAT, "app_version": __version__, "created": time.time(), "host": store.HOST,
+        "kind": kind, "schema": stats["schema"], "stats": stats,
+        "includes_keys": bool(include_keys and config.CONFIG_FILE.exists()),
+    }
+    try:
         with zipfile.ZipFile(tmp_out, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
             z.write(snap, "tunebridge.db")
@@ -72,8 +99,11 @@ def create(include_keys: bool = False, kind: str = "manuell", dest_dir: Path | N
                 z.write(f, f"exports/{f.name}")
             if manifest["includes_keys"]:
                 z.write(config.CONFIG_FILE, "config.env")
-    os.chmod(tmp_out, 0o600)
-    tmp_out.rename(out)  # erst am Ende umbenennen: nie halbe Backups im Ordner
+        os.chmod(tmp_out, 0o600)
+        tmp_out.rename(out)  # erst am Ende umbenennen: nie halbe Backups im Ordner
+    except OSError:
+        tmp_out.unlink(missing_ok=True)
+        raise
     return out
 
 

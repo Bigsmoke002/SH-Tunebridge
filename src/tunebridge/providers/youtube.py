@@ -59,7 +59,7 @@ class NotFound(OAuthError):
 
 
 QUOTA_MSG = ("YouTube-Tageskontingent deiner Google-App ist aufgebraucht (reicht für etwa 60–70 Songs am Tag). "
-             "Morgen erneut übertragen – am besten „In bestehende Playlist“ wählen: Gefundenes und schon "
+             "Morgen erneut übertragen, am besten in die vorhandene Playlist: Gefundenes und schon "
              "Hinzugefügtes wird übersprungen.")
 
 

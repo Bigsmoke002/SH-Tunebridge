@@ -6,6 +6,8 @@ Drei Arten:
   versionen – Original und Remix/Edit/Slowed … desselben Songs. Nur zur Info („ist ein anderer Song“).
 
 „Derselbe Song“ = gleiche ISRC oder gleicher Hauptkünstler + Titel (normalisiert, ohne „feat.“, „Official Video“ …).
+Ausnahme: gleicher Name, aber andere ISRC UND andere Länge = verschiedene Aufnahmen (z. B. Remix ohne Zusatz im Titel).
+Die zählen als „versionen“ – sonst würde „Alle Kopien entfernen“ eigene Songs löschen.
 Alles läuft lokal auf der eigenen Datenbank.
 """
 
@@ -17,7 +19,7 @@ import re
 from collections import defaultdict
 
 from . import store
-from .matching import hard_version, normalize
+from .matching import hard_version, name_key
 from .versions import main_artist, split_version
 
 # Klammern/Anhänge mit Versionsangabe: „(Hardtekk Remix)“, „- VIP“, „[Extended Mix]“
@@ -30,11 +32,11 @@ _VERSION_PART = re.compile(
 def _artists(t: dict) -> set[str]:
     """Erster Künstler normalisiert – einmal komplett („DJ X feat. Y“ -> „dj x“), einmal nur Hauptkünstler („A & B“ -> „a“)."""
     arts = t.get("artists") or []
-    return {normalize(arts[0]), normalize(main_artist(arts[0]))} - {""} if arts else {""}
+    return {name_key(arts[0]), name_key(main_artist(arts[0]))} - {""} if arts else {""}
 
 
 def song_keys(t: dict) -> list[str]:
-    title = normalize(t.get("title") or "")
+    title = name_key(t.get("title") or "")
     out = [f"{a}|{title}" for a in sorted(_artists(t))]
     if t.get("isrc"):
         # ISRC nur zusammen mit der Fassung: ältere Einträge können die ISRC des Originals tragen (falscher Treffer
@@ -48,7 +50,7 @@ def base_key(t: dict) -> str:
     """Schlüssel ohne Versionsangabe: Original und Remix bekommen denselben."""
     title, arts, _ = split_version(t.get("title") or "", t.get("artists") or [])
     title = _VERSION_PART.sub("", title).strip() or title
-    return f"{normalize(arts[0]) if arts else ''}|{normalize(title)}"
+    return f"{name_key(arts[0]) if arts else ''}|{name_key(title)}"
 
 
 class _UF:
@@ -83,16 +85,41 @@ def _occ(r: dict) -> dict:
             "ids": t.get("ids") or {}}
 
 
+SAME_LEN = 3.0        # Sekunden Spielraum für dieselbe Aufnahme (lieber eine Kopie übersehen als einen eigenen Song löschen)
+
+
+def _same_name(ii: list[int], rows: list[dict]) -> list[list[int]]:
+    """Einträge mit gleichem Künstler + Titel -> Gruppen, die wirklich dieselbe Aufnahme sind."""
+    sec = {i: (rows[i]["track"].get("duration_ms") or 0) / 1000 for i in ii}
+    per: dict[str, float] = {}
+    for i in ii:
+        isrc = (rows[i]["track"].get("isrc") or "").upper()
+        if isrc and sec[i]:
+            per.setdefault(isrc, sec[i])
+    if len(per) < 2 or max(per.values()) - min(per.values()) <= SAME_LEN:
+        return [ii]                                  # nichts spricht gegen denselben Song
+    out: list[list[int]] = [[i] for i in ii if not sec[i]]       # Länge unbekannt: nicht raten, zu welcher Aufnahme
+    start = None
+    for i in sorted((i for i in ii if sec[i]), key=lambda i: sec[i]):
+        if start is not None and sec[i] - start <= SAME_LEN:
+            out[-1].append(i)
+        else:
+            out.append([i])
+            start = sec[i]
+    return out
+
+
 def find(rows: list[dict] | None = None) -> dict:
     rows = _rows() if rows is None else rows
-    uf, first = _UF(), {}
+    uf, by_key = _UF(), defaultdict(list)
     for i, r in enumerate(rows):
         uf.find(i)
         for k in song_keys(r["track"]):
-            if k in first:
-                uf.union(i, first[k])
-            else:
-                first[k] = i
+            by_key[k].append(i)
+    for k, ii in by_key.items():
+        for g in [ii] if k.startswith("isrc:") else _same_name(ii, rows):
+            for i in g[1:]:
+                uf.union(i, g[0])
     songs: dict[int, list[int]] = defaultdict(list)
     for i in range(len(rows)):
         songs[uf.find(i)].append(i)

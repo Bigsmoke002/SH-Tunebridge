@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import debuglog as dbg
 from . import store
 from .audiofeat import camelot_distance
-from .matching import hard_version, normalize
+from .matching import hard_version, name_key
 from .models import Track
 from .ratelimit import LimitReached
 from .setplan import tempo_jump
@@ -327,11 +327,11 @@ def _lastfm(g: dict) -> tuple[list[str], list[tuple[str, str]]]:
 
 def deezer_artist(name: str) -> dict | None:
     """Künstler bei Deezer über den Namen – nur bei genau gleichem Namen; bei Namensvettern der mit den meisten Fans."""
-    n = normalize(name)
+    n = name_key(name)
     if not n:
         return None
     d = _cached(f"s:{name.lower()}", lambda: _get("https://api.deezer.com/search/artist", q=name, limit=8))
-    same = [a for a in d.get("data") or [] if a.get("id") and normalize(a.get("name") or "") == n]
+    same = [a for a in d.get("data") or [] if a.get("id") and name_key(a.get("name") or "") == n]
     return max(same, key=lambda a: a.get("nb_fan") or 0) if same else None
 
 
@@ -363,7 +363,7 @@ def collect_genre(g: dict, opts: dict, job: dict | None = None) -> list[dict]:
             sources.setdefault(a, set()).add("lastfm")
     except Exception as e:  # noqa: BLE001 – Last.fm ist eine Zugabe (auch LimitReached)
         dbg.problem("mixgen", f"Last.fm nicht erreichbar: {e}")
-    if g["sub"] and len({normalize(a) for a in sources}) < MIN_SUB_ARTISTS:
+    if g["sub"] and len({name_key(a) for a in sources}) < MIN_SUB_ARTISTS:
         try:
             for a, _desc in _mb_artists({"genre": g["genre"], "sub": None})[:MAX_GENRE_ARTISTS]:
                 sources.setdefault(a, set()).add("haupt")
@@ -373,7 +373,7 @@ def collect_genre(g: dict, opts: dict, job: dict | None = None) -> list[dict]:
     # gleiche Künstler aus mehreren Quellen zusammenführen (Schreibweisen), dann nach Verlässlichkeit ordnen
     merged: dict[str, tuple[str, set[str]]] = {}
     for a, srcs in sources.items():
-        k = normalize(a)
+        k = name_key(a)
         if k:
             name, s0 = merged.get(k, (a, set()))
             merged[k] = (name, s0 | srcs)
@@ -436,7 +436,7 @@ def collect_genre(g: dict, opts: dict, job: dict | None = None) -> list[dict]:
 
 
 def song_key(it: dict) -> str:
-    return f"{normalize(it['artists'][0] if it.get('artists') else '')}|{normalize(it.get('title') or '')}"
+    return f"{name_key(it['artists'][0] if it.get('artists') else '')}|{name_key(it.get('title') or '')}"
 
 
 def dedupe(items: list[dict]) -> list[dict]:
@@ -468,7 +468,7 @@ def library_keys() -> set[str]:
     keys = set()
     for p in store.local_playlists():
         for t in p.tracks:
-            keys.add(f"{normalize(t.artists[0] if t.artists else '')}|{normalize(t.title)}")
+            keys.add(f"{name_key(t.artists[0] if t.artists else '')}|{name_key(t.title)}")
             if t.isrc:
                 keys.add(t.isrc)
     return keys
@@ -574,13 +574,14 @@ def score(it: dict, opts: dict, ref: dict) -> float:
     return round(s, 4)
 
 
-def pick(items: list[dict], opts: dict) -> tuple[list[int], list[int]]:
-    """Beste zuerst, höchstens per_artist je Künstler -> (Auswahl, Reserve) als Indizes."""
-    order = sorted(range(len(items)), key=lambda i: -items[i]["score"])
+def pick(items: list[dict], opts: dict, seen: frozenset[int] | set[int] = frozenset()) -> tuple[list[int], list[int]]:
+    """Beste zuerst, höchstens per_artist je Künstler -> (Auswahl, Reserve) als Indizes.
+    Was schon zu sehen war (seen), kommt erst dran, wenn der Rest nicht reicht."""
+    order = sorted(range(len(items)), key=lambda i: (i in seen, -items[i]["score"]))
     per: dict[str, int] = {}
     chosen, reserve = [], []
     for i in order:
-        a = normalize(items[i]["artist"])
+        a = name_key(items[i]["artist"])
         if len(chosen) < opts["count"] and per.get(a, 0) < opts["per_artist"]:
             chosen.append(i)
             per[a] = per.get(a, 0) + 1
@@ -657,8 +658,15 @@ def _measure(job: dict, items: list[dict], ref_first: list[dict]) -> None:
                     break
 
 
+def _dj_order(items: list[dict], chosen: list[int], opts: dict) -> list[int]:
+    from . import setplan
+    if not LEVELS[opts["level"]]["order"] or len(chosen) < 3:
+        return chosen
+    return [chosen[i] for i in setplan.order([items[i] for i in chosen], opts["curve"])]
+
+
 def _run(job: dict) -> None:
-    from . import ratelimit, setplan
+    from . import ratelimit
     opts = job["opts"]
     try:
         with ratelimit.patient(max_wait=60):
@@ -693,9 +701,7 @@ def _run(job: dict) -> None:
             c["score"] = score(c, opts, ref)
             c["reasons"] = _reasons(c)
         chosen, reserve = pick(pool, opts)
-        if LEVELS[opts["level"]]["order"] and len(chosen) > 2:
-            sub = [pool[i] for i in chosen]
-            chosen = [chosen[i] for i in setplan.order(sub, opts["curve"])]
+        chosen = _dj_order(pool, chosen, opts)
         lost = len(cands) - len(pool)
         note = job.get("note") or ""
         if len(chosen) < opts["count"]:
@@ -756,6 +762,27 @@ def describe(jid: str, idx: list[int]) -> dict:
     sub = [j["items"][i] for i in idx]
     d = setplan.describe(sub, list(range(len(sub))), j["opts"]["curve"])
     return {k: d[k] for k in ("harmonisch", "bekannt", "minuten")}
+
+
+def again(jid: str, idx: list[int]) -> dict:
+    """„Neu mischen“: andere Songs aus demselben Fund, ohne neue Abfrage. idx = was gerade zu sehen ist.
+    new = wie viele davon noch nicht gezeigt wurden; waren alle schon dran, geht es von vorn los (restart)."""
+    j = job(jid)
+    if idx:
+        _checked(j, idx)
+    elif j.get("state") != "done":
+        raise ValueError("Mix ist noch nicht fertig")
+    items, opts, now = j["items"], j["opts"], set(idx)
+    seen = j.setdefault("seen", set(j["order"])) | now
+    restart = len(seen) >= len(items)
+    if restart:                                       # alles war schon zu sehen: nur das von eben kommt ganz hinten
+        seen = set(now)
+    chosen, reserve = pick(items, opts, seen)
+    new = len(set(chosen) - now)
+    if new:
+        j["seen"] = seen | set(chosen)
+        chosen = _dj_order(items, chosen, opts)
+    return {"order": chosen, "reserve": reserve, "new": new, "restart": restart}
 
 
 def _checked(j: dict, idx: list[int]) -> list[int]:

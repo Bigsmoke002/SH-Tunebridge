@@ -35,6 +35,7 @@ MAX_PLAYLISTS = 500
 MAX_TRACKS_TOTAL = 30_000
 _KEY = "svc_import:"
 IMPORT_SERVICES = ("spotify", "youtube", "apple", "shazam")
+AUTO = "auto"                           # „Link oder Datei“: erst am Inhalt erkennen, was es ist
 _LIKED = "__liked__"
 
 
@@ -149,7 +150,7 @@ def _shazam_csv(text: str, out: dict) -> bool:
     ti, ai, wi, ui, ki = col("title"), col("artist"), col("tagtime", "date"), col("url"), col("trackkey")
     if ti is None:
         return False
-    from .matching import normalize
+    from .matching import name_key
     scans = []
     for r in rows[start + 1:]:
         g = (lambda i: r[i].strip() if i is not None and i < len(r) else "")
@@ -163,7 +164,7 @@ def _shazam_csv(text: str, out: dict) -> bool:
         scans.sort(key=lambda x: x[0], reverse=True)      # ISO-Zeitpunkte: neueste zuerst (sonst Reihenfolge der Datei)
     seen, all_, by_year = set(), [], {}
     for when, t in scans:
-        k = (normalize(t.artists[0] if t.artists else ""), normalize(t.title))
+        k = (name_key(t.artists[0] if t.artists else ""), name_key(t.title))
         if k in seen:
             continue
         seen.add(k)
@@ -301,7 +302,7 @@ def save(sid: str, result: dict, filename: str) -> dict:
     store.meta_set(_KEY + sid, json.dumps(doc, ensure_ascii=False))
     if sid == "shazam":
         refresh_phone_shazams()                        # Shazams vom Handy bleiben neben der CSV erhalten
-    return info(sid)
+    return {"imported": doc["imported"], "file": doc["file"], **_counts(lists, liked)}     # nur diese Datei
 
 
 PHONE_LIST = "Shazams vom Handy"
@@ -311,13 +312,13 @@ def refresh_phone_shazams() -> int:
     """Shazams, die ein Handy aus der Shazam-App übernommen und hergeschickt hat, als Playlists unter dem Import
     „Shazam“ ablegen: „Shazams vom Handy“ (neueste zuerst, ohne Doppelte) und je Jahr eine, wenn es mehrere sind.
     Playlists aus einer Shazam-CSV bleiben unangetastet. -> Anzahl Songs."""
-    from .matching import normalize
+    from .matching import name_key
     recs = store.recognitions_by_source("shazam-app")
     seen: dict = {}
     all_, by_year = [], {}
     for r in recs:                                     # neueste zuerst
         t = r["track"]
-        k = (normalize((t.get("artists") or [""])[0]), normalize(t.get("title") or ""))
+        k = (name_key((t.get("artists") or [""])[0]), name_key(t.get("title") or ""))
         key = (r.get("extra") or {}).get("shazam_key")
         if not t.get("title"):
             continue
@@ -359,12 +360,17 @@ def _doc(sid: str) -> dict | None:
         return None
 
 
+def _counts(lists: list[dict], liked: list[dict]) -> dict:
+    """Songs einmal zählen – Shazam-Listen gibt es zusätzlich je Jahr, Playlists überschneiden sich."""
+    songs = {(t.get("title"), tuple(t.get("artists") or [])) for l in [*(p["tracks"] for p in lists), liked] for t in l}
+    return {"playlists": len(lists), "liked": len(liked), "songs": len(songs)}
+
+
 def info(sid: str) -> dict | None:
     d = _doc(sid)
     if not d:
         return None
-    return {"imported": d["imported"], "file": d.get("file"), "playlists": len(d["playlists"]),
-            "liked": len(d["liked"]), "songs": sum(len(p["tracks"]) for p in d["playlists"]) + len(d["liked"])}
+    return {"imported": d["imported"], "file": d.get("file"), **_counts(d["playlists"], d["liked"])}
 
 
 def remove(sid: str) -> None:
@@ -426,7 +432,17 @@ def _run(job: dict, sid: str, filename: str, data: bytes) -> None:
         res = parse(filename, data)
         del data
         found = res.get("service")
-        if found and found != sid:
+        if sid == AUTO:
+            one = found in (None, "apple") and len(res["playlists"]) == 1 and not (res["liked"] or res["pending"])
+            if one:                              # einzelne Playlist-Datei: Songs zeigen und auswählen lassen
+                from . import linkimport
+                pl = res["playlists"][0]
+                job["result"] = {"link": linkimport.start(preset={"service": "datei", "kind": "playlist", **pl}),
+                                 "songs": len(pl["tracks"])}
+                job["state"] = "done"
+                return
+            job["service"] = sid = found
+        elif found and found != sid:
             names = {"spotify": "Spotify", "youtube": "YouTube (Google Takeout)", "apple": "Apple Music", "shazam": "Shazam"}
             raise ExportError(f"Das ist ein Export von {names.get(found, found)} – bitte dort importieren")
         if res["pending"]:
@@ -444,7 +460,7 @@ def _run(job: dict, sid: str, filename: str, data: bytes) -> None:
 
 
 def start(sid: str, filename: str, data: bytes) -> str:
-    if sid not in IMPORT_SERVICES:
+    if sid != AUTO and sid not in IMPORT_SERVICES:
         raise ExportError("Für diesen Dienst gibt es keinen Datei-Import")
     jid = uuid.uuid4().hex[:10]
     _jobs[jid] = {"id": jid, "service": sid, "state": "queued", "done": 0, "total": 0, "cancel": False,

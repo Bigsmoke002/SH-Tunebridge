@@ -22,7 +22,7 @@ from pathlib import Path
 import httpx
 
 from .. import config
-from ..matching import normalize
+from ..matching import name_key
 
 
 @dataclass
@@ -45,7 +45,7 @@ class Recognition:
 
     @property
     def key(self) -> str:
-        return f"{normalize(self.artists[0] if self.artists else '')}|{normalize(self.title)}"
+        return f"{name_key(self.artists[0] if self.artists else '')}|{name_key(self.title)}"
 
     def same_song(self, other: "Recognition") -> bool:
         if self.isrc and other.isrc and self.isrc.upper() == other.isrc.upper():

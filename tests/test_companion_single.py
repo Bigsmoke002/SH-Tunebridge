@@ -20,6 +20,7 @@ def test_companion_gets_boot_id_at_start(monkeypatch):
             return None
     monkeypatch.setattr("subprocess.Popen", P)
     monkeypatch.setitem(web._companion, "proc", None)
-    web._companion_start({"tray": True, "bubble": False}, 8765)
+    web._companion_start({"tray": True, "bubble": False})
     assert seen["TUNEBRIDGE_BOOT"] == web.APP_BOOT
+    assert seen["TUNEBRIDGE_IPC"] and seen["TUNEBRIDGE_DATA"]          # Verbindung zur App statt Port
     monkeypatch.setitem(web._companion, "proc", None)

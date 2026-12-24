@@ -23,7 +23,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from .. import config
+from .. import config, loopback
 from ..matching import best_match
 from ..models import Playlist, Track
 from .base import Provider
@@ -87,6 +87,10 @@ class Spotify(Provider):
         url = "https://accounts.spotify.com/authorize?" + urlencode({
             "client_id": cid, "response_type": "code", "redirect_uri": REDIRECT, "scope": SCOPES,
             "code_challenge_method": "S256", "code_challenge": challenge, "state": state})
+        try:
+            loopback.expect("/api/spotify/callback")
+        except loopback.PortBusy as e:
+            raise SpotifyError(str(e)) from e
         self._login = {"state": "waiting", "url": url, "verifier": verifier, "csrf": state,
                        "expires": time.time() + 600}
         return {"state": "waiting", "url": url}

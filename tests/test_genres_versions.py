@@ -185,7 +185,7 @@ def test_namesake_artist_does_not_beat_apple_genre(tmp_path, monkeypatch):
     monkeypatch.setattr(enrich, "llm_subgenre", lambda t, g, provider=None: None)
     monkeypatch.setattr(lastfm.LastFM, "song_tags", lambda self, t: {})
     monkeypatch.setattr(enrich, "mb_tags", lambda t: {})
-    monkeypatch.setattr(lastfm.LastFM, "artist_tags", lambda self, a: {"pop": 100.0, "albania": 25.0, "electronic": 4.0})
+    monkeypatch.setattr(lastfm.LastFM, "artist_tags", lambda self, a, exact=False: {"pop": 100.0, "albania": 25.0, "electronic": 4.0})
     monkeypatch.setattr(links, "itunes_song", lambda t: {"url": "u", "genre": "Dubstep"})
     rec = Recognition(engine="link", title="NOTHING LEFT TO LOVE", artists=["Poni", "NO-VA", "Sunborn"])
     track, _ = enrich._enrich_online(rec)

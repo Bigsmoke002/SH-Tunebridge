@@ -50,7 +50,7 @@ NOTES = {
               "Android-App von SH-Tunebridge erkennt selbst und gleicht mit dem PC ab; ältere Shazam-CSV-Dateien "
               "(bzw. eine Datenkopie von Shazam) lassen sich hier laden – sortieren, sichern und übertragen wie jede Playlist.",
     "soundcloud": "Mit deiner eigenen SoundCloud-App anmelden (offizielle API, dafür braucht dein Konto Artist Pro): "
-                  "deine Playlists und Likes. Ohne App: einzelne Songs über „Link einfügen“.",
+                  "deine Playlists und Likes. Ohne App: einzelne Songs über „Link oder Datei“.",
 }
 
 
@@ -96,7 +96,7 @@ def set_profile(svc: str, value: str) -> dict:
             raise ServiceError("Bitte deinen Last.fm-Benutzernamen oder Profil-Link eingeben")
         key = config.opt("LASTFM_API_KEY")
         if not key:
-            raise ServiceError("Dafür bitte zuerst den Last.fm-API-Key eintragen (Einstellungen › Konten & Dienste)")
+            raise ServiceError("Dafür bitte zuerst den Last.fm-API-Key eintragen (Dienste › Konten › Eigene Schlüssel)")
         d = _get("https://ws.audioscrobbler.com/2.0/", method="user.getInfo", user=m[1], api_key=key, format="json")
         if "error" in d:
             raise ServiceError(f"Last.fm: {d.get('message', 'Profil nicht gefunden')}")
@@ -104,7 +104,7 @@ def set_profile(svc: str, value: str) -> dict:
     elif svc == "youtube":
         key = config.opt("YOUTUBE_API_KEY")
         if not key:
-            raise ServiceError("Dafür bitte zuerst einen eigenen YouTube-API-Key eintragen (Einstellungen › Konten & Dienste)")
+            raise ServiceError("Dafür bitte zuerst einen eigenen YouTube-Schlüssel eintragen (Dienste › Konten › Eigene Schlüssel)")
         m = re.search(r"/channel/(UC[\w-]{22})", value) or re.fullmatch(r"(UC[\w-]{22})", value)
         if m:
             q = {"id": m[1]}
@@ -200,6 +200,13 @@ def _use_import(sid: str) -> bool:
     return sid == "apple" or not oauth_ready(sid)
 
 
+def reads_itself(sid: str) -> bool:
+    """Kommt die Songliste von hier (Deezer, Last.fm, geladene Datei, YouTube-Kanal, Freunde) und nicht über ein
+    angemeldetes Konto? Dann muss auch „Übertragen“ sie über load() holen."""
+    return (sid.startswith("friend-") or sid in ("deezer", "lastfm", "apple", "shazam") or _use_import(sid)
+            or (sid == "youtube" and not oauth_ready(sid) and sid in profiles()))
+
+
 def playlists(sid: str) -> list[dict]:
     if sid.startswith("friend-"):                  # geteilte Playlists eines Freundes (öffentlicher Schlüssel)
         from . import share
@@ -256,6 +263,8 @@ def load(sid: str, pid: str) -> tuple[str, list[Track]]:
     if sid.startswith("friend-"):
         from . import share
         return share.friend_playlist(sid[7:], pid)
+    if sid == "link":                              # gelesener Link oder geladene Datei („Link oder Datei“)
+        return linkimport.job_tracks(pid)
     if _use_import(sid):
         return dataexport.load(sid, pid)
     p = profiles().get(sid) or {}
@@ -438,7 +447,7 @@ def ai_unsorted(jid: str) -> int:
         raise ServiceError("Die Vorschau ist noch nicht fertig")
     ok, why = ai.ready()
     if not ok:
-        raise ServiceError(f"KI nicht bereit: {why} – einrichten unter Einstellungen › KI & API-Keys")
+        raise ServiceError(f"KI nicht bereit: {why} – einrichten unter Einstellungen › Erkennung und Genres")
     n = sum(1 for it in j["items"] if not it.get("genre") and not it.get("nomusic"))
     if not n:
         raise ServiceError("Keine unsortierten Songs")

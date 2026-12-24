@@ -18,10 +18,23 @@ def test_companion_gets_cfg_and_starts_once(monkeypatch):
             return None
     monkeypatch.setattr("subprocess.Popen", P)
     monkeypatch.setattr(web, "_companion", {"proc": None})
-    web.companion_ensure(8799)
+    monkeypatch.setattr(web, "companion_reachable", lambda: True)
+    web.companion_ensure()
     assert started == []                                   # beides aus -> kein Prozess
     store.meta_set("companion", json.dumps({"tray": False, "bubble": True}))
-    web.companion_ensure(8799)
-    web.companion_ensure(8799)
+    web.companion_ensure()
+    web.companion_ensure()
     assert len(started) == 1
     assert json.loads(started[0]["TUNEBRIDGE_COMPANION_CFG"])["bubble"] is True
+
+
+def test_companion_only_with_the_app(monkeypatch):
+    """Der Begleiter spricht nur mit der App selbst – im Entwickler-Modus „ui“ gibt es keine Verbindung für ihn."""
+    pytest.importorskip("PySide6.QtWidgets")
+    from tunebridge import store
+    from tunebridge.web import app as web
+    started = []
+    monkeypatch.setattr(web, "_companion_start", lambda cfg: started.append(cfg))
+    store.meta_set("companion", json.dumps({"tray": True, "bubble": False}))
+    web.companion_ensure()
+    assert started == []

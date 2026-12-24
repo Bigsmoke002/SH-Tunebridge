@@ -16,7 +16,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..matching import normalize
+from ..matching import normalize_ascii as normalize     # Genre-Begriffe sind lateinisch
 from .taxonomy import FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, TAXONOMY, WEAK_TAGS
 
 # Synonym -> (Hauptgenre|None, Subgenre|None, Nische|None)

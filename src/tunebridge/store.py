@@ -24,8 +24,14 @@ from .models import Library, Playlist, Track
 DB = config.DATA / "tunebridge.db"
 HOST = socket.gethostname()
 
+def _rekey(c: sqlite3.Connection) -> dict:
+    from . import rekey
+    return rekey.run(c)
+
+
 # Schema-Migrationen: Index = Zielversion - 1. Nur anhängen, nie ändern!
-MIGRATIONS: list[str] = [
+# Text = SQL-Skript; Funktion = Daten umrechnen (vorher Sicherung, siehe _convert)
+MIGRATIONS: list = [
     # v1 – Grundschema
     """
     CREATE TABLE IF NOT EXISTS recognitions(
@@ -84,19 +90,61 @@ MIGRATIONS: list[str] = [
       note TEXT DEFAULT '', sent REAL);
     CREATE INDEX IF NOT EXISTS misses_ts ON misses(ts);
     """,
+    # v5 – Song-Kennungen für alle Schriften (rekey.py)
+    _rekey,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
-def migrate(c: sqlite3.Connection) -> None:
+def migrate(c: sqlite3.Connection, safety: bool = False) -> list[tuple]:
+    """Datenbank aufs aktuelle Schema heben. safety: vor dem Umrechnen von Daten eine Sicherung anlegen.
+    -> Meldungen fürs Protokoll (erst schreiben, wenn die Datenbank wieder frei ist)."""
     v = c.execute("PRAGMA user_version").fetchone()[0]
     if v > SCHEMA_VERSION:
         raise RuntimeError(f"Datenbank ist neuer (v{v}) als dieses Programm (v{SCHEMA_VERSION}) – bitte tunebridge aktualisieren.")
+    notes: list[tuple] = []
     for target in range(v + 1, SCHEMA_VERSION + 1):
-        c.executescript("BEGIN;" + MIGRATIONS[target - 1] + f"PRAGMA user_version={target}; COMMIT;")
+        step = MIGRATIONS[target - 1]
+        if isinstance(step, str):
+            c.executescript("BEGIN;" + step + f"PRAGMA user_version={target}; COMMIT;")
+        elif not _convert(c, step, target, safety, notes):
+            break
+    return notes
+
+
+def _convert(c: sqlite3.Connection, step, target: int, safety: bool, notes: list[tuple]) -> bool:
+    """Daten umrechnen – ganz oder gar nicht. Klappt die Sicherung oder das Umrechnen nicht, bleibt alles beim
+    Alten: die App läuft weiter und versucht es beim nächsten Start noch einmal."""
+    try:
+        used = any(c.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("entries", "songs", "recognitions", "cache"))
+        if used and safety:
+            from . import backup
+            notes.append(("Sicherung vor der Umstellung", {"datei": str(backup.before_migration(c))}))
+        c.execute("BEGIN IMMEDIATE")
+        if c.execute("PRAGMA user_version").fetchone()[0] < target:       # sonst war ein zweiter Prozess schneller
+            done = step(c)
+            if used:
+                notes.append((f"Datenbank auf v{target} umgestellt", done))
+            c.execute(f"PRAGMA user_version={target}")
+        c.commit()
+        return True
+    except Exception as e:  # noqa: BLE001
+        c.rollback()
+        notes.append((f"Umstellung auf v{target} verschoben – neuer Versuch beim nächsten Start", e))
+        return False
+
+
+def _log(notes: list[tuple]) -> None:
+    from . import debuglog as dbg
+    for text, info in notes:
+        if isinstance(info, Exception):
+            dbg.error("datenbank", text, info)
+        else:
+            dbg.event("datenbank", text, **info)
 
 
 _migrated: set[str] = set()
+_migrate_lock = threading.RLock()
 
 
 @contextmanager
@@ -105,13 +153,18 @@ def _conn(path: Path | None = None):
     c = sqlite3.connect(path, timeout=15)
     c.row_factory = sqlite3.Row
     try:
-        c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA foreign_keys=ON")
         if str(path) not in _migrated:
-            migrate(c)
-            _migrated.add(str(path))
-            for f in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
-                config.private(f)   # Datenbank nur für den eigenen Benutzer lesbar
+            notes: list[tuple] = []
+            with _migrate_lock:     # beim Start fragen mehrere Threads gleichzeitig – nur einer stellt um
+                if str(path) not in _migrated:
+                    # gilt danach dauerhaft für die Datei; liest beim Umschalten schon jemand mit, heißt es „database is locked“
+                    c.execute("PRAGMA journal_mode=WAL")
+                    notes = migrate(c, safety=path == DB)
+                    _migrated.add(str(path))
+                    for f in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
+                        config.private(f)   # Datenbank nur für den eigenen Benutzer lesbar
+            _log(notes)
         with c:  # Transaktion: commit bei Erfolg, rollback bei Fehler
             yield c
     finally:
@@ -251,12 +304,17 @@ def memo_clear() -> None:
 
 
 def track_key(t: Track) -> str:
-    from .matching import normalize
-    return t.isrc or f"{normalize(t.artist)}|{normalize(t.title)}"
+    from .matching import name_key
+    return t.isrc or f"{name_key(t.artist)}|{name_key(t.title)}"
 
 
 def _t(raw: str) -> Track:
     return Track(**json.loads(raw))
+
+
+def track_of(d: dict) -> Track:
+    """Gespeicherter Song (dict) -> Track; unbekannte Felder werden überlesen."""
+    return Track(**{k: v for k, v in d.items() if k in Track.__dataclass_fields__})
 
 
 # ------------------------------------------------------------ Verlauf
@@ -557,6 +615,13 @@ def song_get(keys: list[str]) -> tuple[dict, dict, float] | None:
     return (json.loads(r["track"]), json.loads(r["extra"]), r["ts"]) if r else None
 
 
+def song_origins() -> dict[str, dict]:
+    """Herkunft der Genres im Song-Speicher: Schlüssel -> {genre_source, genre_hint}."""
+    with _conn() as c:
+        rows = c.execute("SELECT key, json_extract(extra,'$.genre_source') s, json_extract(extra,'$.genre_hint') h FROM songs").fetchall()
+    return {r["key"]: {"genre_source": r["s"], "genre_hint": r["h"]} for r in rows}
+
+
 def song_put(keys: list[str], track: dict, extra: dict) -> None:
     t, x, now = json.dumps(track, ensure_ascii=False), json.dumps(extra, ensure_ascii=False), time.time()
     with _conn() as c:
@@ -729,11 +794,13 @@ def saved_calls() -> dict:
     return json.loads(raw) if raw else {}
 
 
-def stats() -> dict:
-    with _conn() as c:
-        return {
-            "recognitions": c.execute("SELECT COUNT(*) FROM recognitions").fetchone()[0],
-            "playlists": c.execute("SELECT COUNT(*) FROM playlists").fetchone()[0],
-            "entries": c.execute("SELECT COUNT(*) FROM entries").fetchone()[0],
-            "schema": c.execute("PRAGMA user_version").fetchone()[0],
-        }
+def stats(conn: sqlite3.Connection | None = None) -> dict:
+    if conn is None:
+        with _conn() as c:
+            return stats(c)
+    return {
+        "recognitions": conn.execute("SELECT COUNT(*) FROM recognitions").fetchone()[0],
+        "playlists": conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0],
+        "entries": conn.execute("SELECT COUNT(*) FROM entries").fetchone()[0],
+        "schema": conn.execute("PRAGMA user_version").fetchone()[0],
+    }

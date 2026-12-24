@@ -38,6 +38,8 @@ ACTIVITIES = {
     "listen": "Erkennt Musik", "history": "Stöbert im Verlauf", "playlists": "Sieht sich Playlists an",
     "services": "Sieht sich Playlists an", "sort": "Sortiert eine Playlist", "discover": "Entdeckt neue Musik",
     "split": "Teilt Playlists nach Genre auf", "transfer": "Überträgt Playlists", "links": "Importiert einen Link", "inbox": "Sortiert neue Songs ein", "genredb": "Ordnet Genres ein",
+    "similar": "Sucht ähnliche Songs", "tracklists": "Erstellt eine Mix-Tracklist", "mix": "Stellt einen Mix zusammen", "stats": "Sieht sich die Statistik an", "dupes": "Räumt doppelte Songs auf",
+    "share": "Teilt Playlists mit Freunden", "directory": "Stöbert im Playlist-Verzeichnis",
 }
 
 

@@ -1,6 +1,7 @@
 """Gemerkte Auswertungen müssen nach jeder Änderung an der Datenbank neu gerechnet werden."""
 
 import sqlite3
+import time
 
 from tunebridge import stats, store
 from tunebridge.models import Track
@@ -46,6 +47,7 @@ def test_statistik_nach_neuer_erkennung():
 def test_fremder_schreiber_wird_bemerkt():
     store.add_to_playlist("A", _t(1))
     assert store.playlist_overview()[0]["count"] == 1
+    time.sleep(0.05)                               # Dateizeiten sind unter Windows nur auf etwa 16 ms genau
     c = sqlite3.connect(store.DB)                  # z. B. Begleiter oder Kommandozeile – anderer Prozess
     c.execute("DELETE FROM entries")
     c.commit()

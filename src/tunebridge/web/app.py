@@ -1,5 +1,5 @@
-"""Backend der Oberfläche (FastAPI). Wird von `tunebridge app` (eigenes Fenster)
-oder `tunebridge ui` (Browser) gestartet."""
+"""App-Logik hinter der Oberfläche (FastAPI). `tunebridge app` ruft sie direkt im selben Programm auf (inproc.py) –
+ohne Server und ohne Port. Nur `tunebridge ui` (für Entwickler) stellt sie als lokalen Server im Browser bereit."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import threading
 import time
 from collections import Counter
@@ -14,7 +15,7 @@ from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -33,6 +34,8 @@ from ..suggest import suggest
 app = FastAPI(title="SH-Tunebridge")
 from .guard import GuardMiddleware  # noqa: E402
 app.add_middleware(GuardMiddleware)   # fremde Webseiten / DNS-Rebinding abweisen
+from .live import router as live_router  # noqa: E402
+app.include_router(live_router)       # Pegel und Songwechsel-Wache zum Abholen
 
 
 @app.middleware("http")
@@ -147,7 +150,64 @@ def index():
     html = (_WEB / "index.html").read_text(encoding="utf-8")
     for f in ("app.css", "app.js", "icon.svg"):
         html = html.replace(f"/static/{f}\"", f"/static/{f}?v={v}\"")
+    html = html.replace("/*TB_UI*/{}", json.dumps(_ui_state(), ensure_ascii=False).replace("<", "\\u003c"))
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
+# ------------------------------------------------------------------ Was sich die Oberfläche merkt
+# Lautstärke, Sortierung, eingeklappte Leiste, Darstellung … Früher im Speicher des Fensters (localStorage) unter der
+# Adresse des lokalen Servers, jetzt in der eigenen Datenbank: gehört zur Sicherung und hängt an keiner Adresse.
+_ui_lock = threading.Lock()
+
+
+def _ui_state() -> dict:
+    raw = store.meta_get("ui_state")
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def _ui_save(patch: dict) -> None:
+    with _ui_lock:
+        d = _ui_state()
+        for k, v in patch.items():
+            if not re.fullmatch(r"[\w-]{1,40}", str(k)):
+                continue
+            if v is None:
+                d.pop(k, None)
+            else:
+                d[k] = v
+        out = json.dumps(d, ensure_ascii=False)
+        if len(out) > 500_000:
+            raise HTTPException(413, "Zu viele Ansichts-Einstellungen")
+        store.meta_set("ui_state", out)
+
+
+@app.get("/api/ui-state")
+def ui_state_get():
+    return {"state": _ui_state(), "moved": store.meta_get("ui_state") is not None}
+
+
+@app.post("/api/ui-state")
+def ui_state_set(patch: dict):
+    _ui_save(patch)
+    return {"ok": True}
+
+
+@app.post("/api/ui-state/move")
+def ui_state_move(req: dict):
+    """Einmalig nach dem Umstieg von v0.14: übernimmt, was im Fenster-Speicher lag (nur eigene Schlüssel „tb:…“)."""
+    old = {}
+    for k, v in (req.get("old") or {}).items():
+        if isinstance(k, str) and k.startswith("tb:") and isinstance(v, str) and len(v) < 100_000:
+            try:
+                old[k[3:]] = json.loads(v)
+            except ValueError:
+                continue
+    _ui_save({**old, **_ui_state()})      # schon Gemerktes hat Vorrang
+    return {"ok": True, "moved": len(old)}
 
 
 # ------------------------------------------------------------------ Status
@@ -169,22 +229,6 @@ def sources():
 async def scan_sources(kind: str | None = None):
     """Alle Geräte kurz anhören – welches bekommt gerade Ton?"""
     return await meter.scan(kind)
-
-
-@app.websocket("/ws/level")
-async def ws_level(ws: WebSocket, source: str = "desktop"):
-    """Live-Pegel + Spektrum (~25 fps) der gewählten Quelle."""
-    await ws.accept()
-    try:
-        async for frame in meter.levels(source):
-            await ws.send_json(frame)
-    except (WebSocketDisconnect, RuntimeError, asyncio.IncompleteReadError):
-        pass
-    except Exception as e:
-        try:
-            await ws.send_json({"error": str(e)})
-        except Exception:
-            pass
 
 
 # ------------------------------------------------------------------ Erkennen
@@ -402,28 +446,6 @@ async def recognition_verdict(rid: int, req: VerdictReq):
     return {"ok": True, "learned": learned, **_payload(rid)}
 
 
-@app.websocket("/ws/hold")
-async def ws_hold(ws: WebSocket, source: str = "desktop", limit: float = 60):
-    """Dauer-Modus: lokal warten, bis der Song wechselt (siehe recognize/hold.py)."""
-    from ..recognize import hold
-    await ws.accept()
-    try:
-        async for ev in hold.watch(source, min(max(5.0, limit), 300.0)):
-            await ws.send_json(ev)
-            if ev.get("done"):
-                dbg.event("dauer", "Songwechsel-Wache beendet", grund=ev["why"])
-                break
-    except (WebSocketDisconnect, RuntimeError):
-        pass
-    except LookupError as e:
-        await ws.send_json({"done": True, "why": "fehler", "error": str(e)})
-    finally:
-        try:
-            await ws.close()
-        except RuntimeError:
-            pass
-
-
 @app.post("/api/recognition/{rid}/refresh")
 async def recognition_refresh(rid: int):
     """„Neu laden“: Genre/Cover/Links des Songs frisch online nachschlagen."""
@@ -499,8 +521,7 @@ def mixlog_save(sid: int, req: MixlogSaveReq):
 @app.get("/api/stats")
 def stats_get(year: str = "", source: str = "alle"):
     from .. import stats
-    y = int(year) if year.isdigit() else None
-    return stats.overview(y, source)
+    return stats.overview(-1 if year == "neuestes" else int(year) if year.isdigit() else None, source)
 
 
 # ------------------------------------------------------------------ Set-Planer
@@ -642,6 +663,12 @@ def mix_describe(jid: str, req: MixPickReq):
     return _sp(mixgen.describe, jid, req.order)
 
 
+@app.post("/api/mix/{jid}/again")
+def mix_again(jid: str, req: MixPickReq):
+    from .. import mixgen
+    return _sp(mixgen.again, jid, req.order)
+
+
 @app.post("/api/mix/{jid}/save")
 def mix_save(jid: str, req: MixPickReq):
     from .. import mixgen
@@ -695,8 +722,13 @@ def search(q: str = ""):
 
 @app.get("/api/playlists/{name:path}")
 def playlist_detail(name: str):
-    entries = store.playlist_entries(name)
-    return {"name": name, "entries": entries, "dist": _dist([Track(**e["track"]) for e in entries])}
+    entries, origin = store.playlist_entries(name), "lokal"
+    if not entries and name not in store.playlist_times():      # aus einem Datenexport: ansehen, aufteilen und übertragen geht auch
+        from dataclasses import asdict
+        if p := next((p for p in store.exported_playlists() if p.name == name), None):
+            origin = p.ids.get("source") or "export"
+            entries = [{"key": store.track_key(t), "ts": 0, "track": asdict(t)} for t in p.tracks]
+    return {"name": name, "origin": origin, "entries": entries, "dist": _dist([Track(**e["track"]) for e in entries])}
 
 
 class KeyReq(BaseModel):
@@ -850,14 +882,18 @@ class RenameReq(BaseModel):
 
 @app.post("/api/playlists/{name:path}/rename")
 def rename(name: str, req: RenameReq):
-    if not req.new.strip():
+    from .. import pubdir, share
+    new = req.new.strip()
+    if not new:
         raise HTTPException(400)
-    store.rename_playlist(name, req.new.strip())
+    store.rename_playlist(name, new)
+    share.renamed(name, new)
+    pubdir.renamed(name, new)
     return {"ok": True}
 
 
 class MergeReq(BaseModel):
-    src: str = "local"          # "local" oder eine Dienst-ID (auch friend-…)
+    src: str = "local"          # "local", "pubdir" (Verzeichnis) oder eine Dienst-ID (auch friend-…)
     src_id: str
 
 
@@ -878,6 +914,9 @@ def merge_playlist(name: str, req: MergeReq):
         if src is None:
             raise HTTPException(404, "Playlist nicht gefunden")
         tracks = src.tracks
+    elif req.src == "pubdir":
+        from .. import pubdir
+        tracks = pubdir.tracks_of(_pub(pubdir.get, req.src_id))
     else:
         from .. import services
         _, tracks = _svc_call(services.load, req.src, req.src_id)
@@ -1061,17 +1100,17 @@ def _discover(fn, *args):
 
 
 @app.get("/api/discover/search")
-async def discover_search(q: str = "", kind: str = "all"):
+async def discover_search(q: str = "", kind: str = "all", quick: bool = False):
     from .. import discover
     if kind == "all":
-        return await asyncio.to_thread(_discover, discover.search_all, q)
-    return await asyncio.to_thread(_discover, discover.search, q, kind)
+        return await asyncio.to_thread(_discover, discover.search_all, q, quick)
+    return await asyncio.to_thread(_discover, discover.search, q, kind, 40, quick)
 
 
 @app.get("/api/discover/artist/{aid}")
-async def discover_artist(aid: str, also: str = ""):
+async def discover_artist(aid: str, also: str = "", quick: bool = False):
     from .. import discover
-    return await asyncio.to_thread(_discover, discover.artist_page, aid, [x for x in also.split(",") if x][:5])
+    return await asyncio.to_thread(_discover, discover.artist_page, aid, [x for x in also.split(",") if x][:5], quick)
 
 
 @app.get("/api/discover/album/{alid}")
@@ -1223,7 +1262,7 @@ async def fallback_get(id: int | None = None, key: str | None = None, artist: st
 @app.get("/api/audiofeat")
 def audiofeat_get(id: int | None = None, key: str | None = None, artist: str = "", title: str = "", isrc: str = "", dz: str = ""):
     """Tempo / Tonart / Energie eines Songs (Speicher oder 30-s-Hörprobe von Deezer). {} = keine Hörprobe."""
-    from .. import audiofeat
+    from .. import audiofeat, ratelimit
     extra = {}
     if id is not None and (got := store.get_recognition(id)):
         t, extra = got
@@ -1234,7 +1273,10 @@ def audiofeat_get(id: int | None = None, key: str | None = None, artist: str = "
                   ids={"deezer": dz} if dz.isdigit() else {})
     else:
         raise HTTPException(400, "Song fehlt")
-    f = audiofeat.features(t, deezer_bpm=(extra or {}).get("bpm")) or {}
+    try:
+        f = audiofeat.features(t, deezer_bpm=(extra or {}).get("bpm")) or {}
+    except ratelimit.LimitReached as e:
+        raise HTTPException(429, f"{e} – bitte gleich nochmal versuchen")
     return {k: f.get(k) for k in ("bpm", "camelot", "key", "energy")} if f else {}
 
 
@@ -1333,6 +1375,14 @@ def platform_login_state(pid: str):
     return st
 
 
+@app.post("/api/platforms/{pid}/login/cancel")
+def platform_login_cancel(pid: str):
+    """Anmeldung abgebrochen: Der kurze Empfang der Rückleitung schließt sofort statt erst nach 10 Minuten."""
+    from .. import loopback
+    loopback.done({"spotify": "/api/spotify/callback", "lastfm": "/api/lastfm/callback"}.get(pid, f"/api/oauth/{pid}/callback"))
+    return {"ok": True}
+
+
 @app.post("/api/platforms/{pid}/logout")
 def platform_logout(pid: str):
     _prov(pid).logout()
@@ -1389,6 +1439,31 @@ def transfer_cancel(jid: str):
     from .. import transfer
     transfer.cancel(jid)
     return {"ok": True}
+
+
+class TransferLinkReq(BaseModel):
+    url: str
+
+
+@app.post("/api/transfer/resolve")
+async def transfer_resolve(req: TransferLinkReq):
+    """Öffentlichen Playlist-/Album-/Song-Link ohne Login als Quelle für „Übertragen“ laden."""
+    from .. import linkimport
+    try:
+        return await asyncio.to_thread(linkimport.resolve_quick, req.url)
+    except linkimport.LinkError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/transfer/resolve/{rid}/tracks")
+def transfer_resolve_tracks(rid: str):
+    from .. import linkimport
+    try:
+        tracks = linkimport.resolved_tracks(rid)
+    except linkimport.LinkError as e:
+        raise HTTPException(404, str(e))
+    return [{"title": t.title, "artist": t.artist, "artists": t.artists, "album": t.album, "isrc": t.isrc,
+             "cover": t.cover, "preview_url": t.preview_url, "ids": t.ids} for t in tracks]
 
 
 # ------------------------------------------------------------------ Einstellungen
@@ -1516,6 +1591,28 @@ async def upload_backup(request: Request):
 def download_backup(name: str):
     p = _backup_path(name)
     return FileResponse(p, filename=p.name, media_type="application/zip")
+
+
+@app.post("/api/backups/{name}/save-as")
+async def save_backup_as(name: str):
+    """Sicherung an einen selbst gewählten Ort kopieren – mit dem Speichern-Dialog des Systems (nur im App-Fenster)."""
+    p, ask = _backup_path(name), WINDOW_HOOKS.get("save_as")
+    if not ask:
+        raise HTTPException(409, "Der Speichern-Dialog gehört zum App-Fenster")
+
+    def run() -> str | None:
+        target = ask(p.name)
+        if not target:
+            return None
+        if Path(target).resolve() != p.resolve():
+            shutil.copyfile(p, target)
+            Path(target).chmod(0o600)          # kann API-Keys enthalten
+        return target
+    try:
+        target = await asyncio.to_thread(run)
+    except OSError as e:
+        raise HTTPException(400, f"Speichern nicht möglich: {e.strerror or e}") from e
+    return {"path": target}
 
 
 @app.delete("/api/backups/{name}")
@@ -1752,7 +1849,7 @@ async def llm_test():
     from .. import llm
     from ..enrich import llm_subgenre
     if not llm.settings()["enabled"]:
-        raise HTTPException(400, "Lokales LLM ist nicht aktiviert")
+        raise HTTPException(400, "Die KI auf diesem PC ist ausgeschaltet")
     t0 = time.time()
     url = await asyncio.to_thread(llm.ensure_running, 240)
     if not url:
@@ -1796,12 +1893,12 @@ def track_links_loose(req: TrackReq):
 # ------------------------------------------------------------------ Datenschutz
 @app.get("/api/privacy")
 def privacy():
-    from .. import llm, preview
+    from .. import llm, preview, upload
     files = list(preview.CACHE.glob("*.*")) if preview.CACHE.exists() else []
     return {"prefs": {k: _prefs()[k] for k in ("send_audio_desktop", "send_audio_mic", "mic_ack")},
             "engines": available(), "history": store.stats().get("recognitions", 0),
             "preview_cache": {"files": len(files), "bytes": sum(f.stat().st_size for f in files)},
-            "llm_terms": llm.settings().get("terms_accepted", False)}
+            "llm_terms": llm.settings().get("terms_accepted", False), "server_id": upload.identity()}
 
 
 # ------------------------------------------------------------------ Genres (Katalog + Dazulernen)
@@ -1934,7 +2031,7 @@ def storage():
         {"id": "tags", "label": "Genre-Tags (Last.fm)", "hint": "30 Tage gültig", **g("tags")},
         {"id": "similar", "label": "Ähnliche Songs", "hint": "7 Tage gültig", **g("similar")},
         {"id": "links", "label": "Plattform-Links", "hint": "Apple Music, TIDAL-Treffer", **g("links")},
-        {"id": "other", "label": "Sonstiges", "hint": "Update-Prüfung u. a.", **g("other")},
+        {"id": "other", "label": "Weitere Angaben zu Songs", "hint": "Tempo, Tonart, Genres aus MusicBrainz, Apple und Deezer, Treffer bei anderen Diensten", **g("other")},
         {"id": "misses", "label": "Nicht erkannt / Genre unbekannt", "hint": "deine Sammlung zum Auswerten", **st["misses"]},
         {"id": "logs", "label": "Debug-Protokoll", "hint": "nur wenn eingeschaltet", "count": lg[0], "bytes": lg[1]},
     ]
@@ -2029,8 +2126,8 @@ def misses_send(req: MissIds):
     from .. import consent, upload
     c = consent.get()
     if not (c["privacy_at"] and c["server"]["domain"]):
-        raise HTTPException(403, f"Senden ist nicht erlaubt – bitte in den Einstellungen unter „Datenschutz & "
-                                 f"Einwilligungen“ die Datenschutzerklärung und die Domain {consent.DOMAIN} bestätigen")
+        raise HTTPException(403, f"Senden ist nicht erlaubt – bitte unter Einstellungen › Datenschutz "
+                                 f"die Datenschutzerklärung und die Domain {consent.DOMAIN} bestätigen")
     data = _miss_export(req.ids)
     if not data["eintraege"]:
         raise HTTPException(400, "Nichts zu senden")
@@ -2138,12 +2235,19 @@ _companion: dict = {"proc": None}
 _companion_lock = threading.Lock()
 # Vom Desktop-Fenster gesetzt (desktop.py): Fenster zeigen bzw. App beenden
 WINDOW_HOOKS: dict = {}
-WINDOW_STATE: dict = {"shown": False, "error": None}   # App-Fenster wirklich offen? (Rauchtest, Diagnose)
+# App-Fenster wirklich offen (shown) und die Oberfläche darin fertig geladen (ready)? Für Rauchtest und Diagnose
+WINDOW_STATE: dict = {"shown": False, "ready": False, "error": None}
 
 
 @app.get("/api/window")
 def window_state():
     return WINDOW_STATE
+
+
+@app.post("/api/window/ready")
+def window_ready():
+    WINDOW_STATE["ready"] = True
+    return {"ok": True}
 
 
 def _comp_cfg() -> dict:
@@ -2160,23 +2264,29 @@ def companion_available() -> tuple[bool, str]:
     return True, ""
 
 
+def companion_reachable() -> bool:
+    """Der Begleiter spricht nur mit der App (ipc.py), nicht mit dem Entwickler-Server `tunebridge ui`."""
+    from .. import ipc
+    return ipc.serving()
+
+
 # Kennung dieses App-Starts: ein Begleiter von einem früheren Start (z. B. schneller Neustart oder Update)
 # merkt daran, dass er nicht mehr dazugehört, und beendet sich – so läuft immer nur einer.
 import secrets as _secrets
 APP_BOOT = _secrets.token_hex(8)
 
 
-def companion_ensure(port: int | None = None) -> None:
+def companion_ensure() -> None:
     """Begleit-Prozess starten, wenn Tray oder Schwebe-Icon an ist und er noch nicht läuft.
     (Ausschalten erledigt er selbst: er fragt alle 2,5 s die Einstellungen ab und beendet sich.)"""
     cfg = _comp_cfg()
-    if not (cfg["tray"] or cfg["bubble"]) or not companion_available()[0]:
+    if not (cfg["tray"] or cfg["bubble"]) or not companion_available()[0] or not companion_reachable():
         return
     with _companion_lock:
-        _companion_start(cfg, port)
+        _companion_start(cfg)
 
 
-def _companion_start(cfg: dict, port: int | None) -> None:
+def _companion_start(cfg: dict) -> None:
     import json
     import os
     import subprocess
@@ -2184,14 +2294,16 @@ def _companion_start(cfg: dict, port: int | None) -> None:
     p = _companion["proc"]
     if p is not None and p.poll() is None:
         return
-    port = port or int(os.environ.get("TUNEBRIDGE_PORT", "8765"))
+    from .. import ipc
     env = {k: v for k, v in os.environ.items() if not k.startswith("QTWEBENGINE")}
-    env["TUNEBRIDGE_COMPANION_CFG"] = json.dumps(cfg)
-    env["TUNEBRIDGE_BOOT"] = APP_BOOT   # sofort anzeigen, nicht erst nach der ersten Abfrage
+    env["TUNEBRIDGE_COMPANION_CFG"] = json.dumps(cfg)     # sofort anzeigen, nicht erst nach der ersten Abfrage
+    env["TUNEBRIDGE_BOOT"] = APP_BOOT
+    env["TUNEBRIDGE_DATA"] = str(config.DATA)             # dort liegt der Schlüssel für die Verbindung zur App
+    env["TUNEBRIDGE_IPC"] = ipc.address()
     if sys.platform.startswith("linux") and env.get("WAYLAND_DISPLAY") and env.get("DISPLAY"):
         env["QT_QPA_PLATFORM"] = "xcb"     # XWayland: „immer im Vordergrund“ + freie Position sind erlaubt
-    cmd = [sys.executable, "companion", "--port", str(port)] if getattr(sys, "frozen", False) else \
-        [sys.executable, "-c", f"from tunebridge.companion import main; main({port})"]
+    cmd = [sys.executable, "companion"] if getattr(sys, "frozen", False) else \
+        [sys.executable, "-c", "from tunebridge.companion import main; main()"]
     from .. import osutil
     if osutil.WINDOWS and not getattr(sys, "frozen", False):   # Entwickler-Start: pythonw statt python (kein Konsolenfenster)
         pw = Path(sys.executable).with_name("pythonw.exe")
@@ -2230,7 +2342,7 @@ VIZ_STYLES = ("bars", "wave", "rgb")   # Anzeige beim Zuhören: Spektrum · 3-Ba
 
 
 @app.post("/api/companion")
-def companion_set(patch: dict, request: Request):
+def companion_set(patch: dict):
     import json
     cfg = _comp_cfg()
     for k in ("tray", "bubble"):
@@ -2241,7 +2353,7 @@ def companion_set(patch: dict, request: Request):
     if isinstance(patch.get("pos"), list) and len(patch["pos"]) == 2:
         cfg["pos"] = [int(patch["pos"][0]), int(patch["pos"][1])]
     store.meta_set("companion", json.dumps(cfg))
-    companion_ensure(request.url.port)
+    companion_ensure()
     return companion_get()
 
 
@@ -2262,13 +2374,11 @@ async def companion_scan():
 
 
 @app.post("/api/window/show")
-def window_show(request: Request):
+def window_show():
     if WINDOW_HOOKS.get("show"):
         WINDOW_HOOKS["show"]()
-    else:
-        import webbrowser
-        webbrowser.open(f"http://127.0.0.1:{request.url.port}")
-    return {"ok": True}
+        return {"ok": True}
+    return {"ok": False}
 
 
 @app.post("/api/app/quit")
@@ -2535,9 +2645,10 @@ def _svc_ram_drop(sid: str) -> None:
 
 @app.post("/api/services/{sid}/import")
 async def services_import(sid: str, request: Request, name: str = ""):
-    """Rohe Datei im Body (kein Base64, kein Formular) – Spotify-Kontodaten, Google Takeout, Apple-Mediathek."""
+    """Rohe Datei im Body (kein Base64, kein Formular) – Spotify-Kontodaten, Google Takeout, Apple-Mediathek.
+    sid „auto“: die App erkennt selbst, was es ist; einzelne Playlist-Dateien werden zur Auswahl gezeigt."""
     from .. import dataexport
-    if sid not in dataexport.IMPORT_SERVICES:
+    if sid != dataexport.AUTO and sid not in dataexport.IMPORT_SERVICES:
         raise HTTPException(400, "Für diesen Dienst gibt es keinen Datei-Import")
     data = bytearray()
     async for chunk in request.stream():
@@ -2632,6 +2743,12 @@ def share_friend_add(req: ShareReq):
     from .. import share
     _SVC_RAM.clear()
     return _share(share.add_friend, req.key, req.nick)
+
+
+@app.post("/api/share/friends/{fid}/nick")
+def share_friend_nick(fid: str, req: ShareReq):
+    from .. import share
+    return share.name_friend(fid, req.nick)
 
 
 @app.delete("/api/share/friends/{fid}")
@@ -2784,9 +2901,10 @@ def genredb_update():
 
 # ------------------------------------------------------------------ Gemeinschaft (Einstellungen › Gemeinschaft)
 @app.get("/api/community")
-def community_status():
+def community_status(pending: bool = True):
+    """pending=0: ohne die Zahl der noch nicht beigetragenen Songs – die Zählung dauert bei großen Sammlungen Sekunden"""
     from .. import community
-    return community.status()
+    return community.status(pending)
 
 
 class ModeReq(BaseModel):
@@ -2976,9 +3094,9 @@ def sort_apply(jid: str, req: SortApplyReq):
 
 
 @app.get("/api/import-link/{jid}")
-def import_link_job(jid: str):
+def import_link_job(jid: str, since: int | None = None):
     from .. import linkimport
-    j = linkimport.job(jid)
+    j = linkimport.job(jid, since)
     if not j:
         raise HTTPException(404)
     return j
@@ -2989,6 +3107,13 @@ def import_link_cancel(jid: str):
     from .. import linkimport
     linkimport.cancel(jid)
     return {"ok": True}
+
+
+@app.post("/api/import-link/{jid}/resume")
+def import_link_resume(jid: str):
+    """Angehaltene Genre-Bestimmung fortsetzen."""
+    from .. import linkimport
+    return {"ok": linkimport.resume(jid)}
 
 
 @app.get("/api/platforms/{pid}/playlists/{plid}/tracks")

@@ -70,10 +70,147 @@ def test_cloud_ai_needs_key_and_consent(db, monkeypatch):
     monkeypatch.setattr(config, "CONFIG_DIR", db.DB.parent)
     ai.save_settings({"provider": "openai"})
     assert ai.settings()["auto_genre"] is False          # Cloud: automatisch aus
-    assert not ai.ready()[0] and "Key" in ai.ready()[1]
+    assert not ai.ready()[0] and "Schlüssel" in ai.ready()[1]
     ai.save_settings({"key": "sk-test"})
     assert not ai.ready()[0] and "zustimmen" in ai.ready()[1]
     ai.save_settings({"consent": {"openai": True}})
     assert ai.ready()[0]
     with pytest.raises(ai.AIError):
         ai.ask_auto("x") or ai.ask("x")                  # kein Modell gewählt -> sauberer Fehler
+
+
+def test_spotify_public_embed_without_login_and_fallback(monkeypatch):
+    import json
+    import httpx
+    from tunebridge import linkimport
+    from tunebridge.providers import get_provider
+
+    sp = get_provider("spotify")
+    monkeypatch.setattr(sp, "tok", {})
+    payload = {"props": {"pageProps": {"state": {"data": {"entity": {
+        "name": "Hardstyle Remixes",
+        "coverArt": {"sources": [{"url": "https://img/cover.jpg"}]},
+        "trackList": [
+            {"title": "Blinding Lights", "subtitle": "Unresolved,\xa0Refold",
+             "uri": "spotify:track:1t3mYXwkwewpaQDUAYT8xU", "duration": 178875},
+            {"title": "Iris", "subtitle": "Hardwell, Sound Rush",
+             "uri": "spotify:track:2REERyq54pbjeAuddwqJkR", "duration": 203334},
+        ],
+    }}}}}}
+    html_body = f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(payload)}</script></html>'
+
+    def fake_get(url, **kw):
+        assert "open.spotify.com/embed/playlist/37i9dQZF1DWWz3YvZd9NIz" in url
+        return httpx.Response(200, text=html_body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    res = linkimport.resolve("https://open.spotify.com/playlist/37i9dQZF1DWWz3YvZd9NIz?si=abc")
+    assert res["service"] == "spotify" and res["name"] == "Hardstyle Remixes"
+    assert len(res["tracks"]) == 2
+    assert res["tracks"][0].artists == ["Unresolved", "Refold"]
+    assert res["tracks"][0].ids == {"spotify": "1t3mYXwkwewpaQDUAYT8xU"}
+    assert res["tracks"][1].duration_ms == 203334
+
+    # Auch wenn Spotify verbunden ist, aber Web API 404/403 meldet (z. B. 37i9dQZF1D…): automatischer Embed-Fallback
+    monkeypatch.setattr(sp, "tok", {"access_token": "tok"})
+    monkeypatch.setattr(sp, "playlist_name", lambda pid: (_ for _ in ()).throw(RuntimeError("404")))
+    res2 = linkimport.resolve("https://open.spotify.com/playlist/37i9dQZF1DWWz3YvZd9NIz")
+    assert len(res2["tracks"]) == 2
+
+    # Einzel-Song per Embed
+    track_payload = {"props": {"pageProps": {"state": {"data": {"entity": {
+        "name": "Blinding Lights",
+        "artists": [{"name": "Unresolved"}, {"name": "Refold"}],
+        "duration": 178875,
+        "audioPreview": {"url": "https://p.scdn.co/mp3-preview/abc"},
+    }}}}}}
+    monkeypatch.setattr(sp, "tok", {})
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(
+        200, text=f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(track_payload)}</script>',
+        request=httpx.Request("GET", url)))
+    res3 = linkimport.resolve("https://open.spotify.com/track/1t3mYXwkwewpaQDUAYT8xU")
+    assert res3["tracks"][0].title == "Blinding Lights" and res3["tracks"][0].artists == ["Unresolved", "Refold"]
+
+
+def test_apple_and_youtube_public_playlists_without_login(monkeypatch):
+    import json
+    import httpx
+    from tunebridge import config, linkimport
+
+    # Apple Music Playlist aus serialized-server-data + ld+json
+    ld = {"@type": "MusicPlaylist", "name": "Today's Hits"}
+    ser = [{"items": [
+        {"title": "Song A", "artistName": "Artist 1 & Artist 2", "duration": 180000,
+         "contentDescriptor": {"kind": "song", "identifiers": {"storeAdamID": "111"}}},
+        {"title": "Song B", "artistName": "Artist 3", "duration": 200000,
+         "contentDescriptor": {"kind": "song", "identifiers": {"storeAdamID": "222"}}},
+    ]}]
+    apple_html = (f'<script type="application/ld+json">{json.dumps(ld)}</script>'
+                  f'<script type="application/json" id="serialized-server-data">{json.dumps(ser)}</script>')
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(200, text=apple_html, request=httpx.Request("GET", url)))
+    res_a = linkimport.resolve("https://music.apple.com/de/playlist/todays-hits/pl.abc123")
+    assert res_a["name"] == "Today's Hits" and len(res_a["tracks"]) == 2
+    assert res_a["tracks"][0].artists == ["Artist 1", "Artist 2"] and res_a["tracks"][0].ids == {"apple": "111"}
+
+    # YouTube Playlist ohne API-Key (2026er lockupViewModel + klassisches playlistVideoRenderer)
+    monkeypatch.setattr(config, "opt", lambda k, d=None: None if k == "YOUTUBE_API_KEY" else d)
+    yt_data = {
+        "metadata": {"playlistMetadataRenderer": {"title": "Hardstyle Mix"}},
+        "contents": [
+            {"lockupViewModel": {
+                "contentId": "vid1",
+                "metadata": {"lockupMetadataViewModel": {
+                    "title": {"content": "Ran-D - Zombie (Official Video)"},
+                    "metadata": {"contentMetadataViewModel": {"metadataRows": [
+                        {"metadataParts": [{"text": {"content": "Ran-D"}}]}
+                    ]}},
+                }},
+            }},
+            {"playlistVideoRenderer": {
+                "videoId": "vid2",
+                "title": {"runs": [{"text": "Sound Rush - Transform"}]},
+                "shortBylineText": {"runs": [{"text": "Sound Rush"}]},
+            }},
+            {"playlistVideoRenderer": {"videoId": "vid3", "title": {"runs": [{"text": "Private video"}]}}},
+        ],
+    }
+    yt_html = f"<script>var ytInitialData = {json.dumps(yt_data)};</script>"
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(200, text=yt_html, request=httpx.Request("GET", url)))
+    res_y = linkimport.resolve("https://www.youtube.com/playlist?list=PLtest123")
+    assert res_y["name"] == "Hardstyle Mix" and [(t.artists, t.title, t.ids["youtube"]) for t in res_y["tracks"]] == [
+        (["Ran-D"], "Zombie", "vid1"),
+        (["Sound Rush"], "Transform", "vid2"),
+    ]
+
+
+def test_transfer_direct_from_public_url(db, monkeypatch):
+    import time
+    from fastapi.testclient import TestClient
+    from tunebridge import linkimport, transfer
+    from tunebridge.web import app as webapp
+
+    monkeypatch.setattr(linkimport, "resolve", lambda url: {
+        "service": "spotify", "kind": "playlist", "id": "37i9dQZF1DWWz3YvZd9NIz",
+        "name": "Hardstyle Remixes",
+        "tracks": [Track(title="Iris", artists=["Hardwell", "Sound Rush"], ids={"spotify": "sp1"})],
+    })
+    c = TestClient(webapp.app)
+    r = c.post("/api/transfer/resolve", json={"url": "https://open.spotify.com/playlist/37i9dQZF1DWWz3YvZd9NIz"})
+    assert r.status_code == 200
+    meta = r.json()
+    assert meta["service"] == "spotify" and meta["name"] == "Hardstyle Remixes" and meta["count"] == 1
+
+    tr = c.get(f"/api/transfer/resolve/{meta['id']}/tracks")
+    assert tr.status_code == 200 and tr.json()[0]["title"] == "Iris"
+
+    go = c.post("/api/transfer", json={"src": "url", "src_id": meta["id"], "dst": "local", "name": "Meine Hardstyle"})
+    assert go.status_code == 200
+    jid = go.json()["job"]
+    for _ in range(50):
+        j = transfer.job(jid)
+        if j["state"] in ("done", "error"):
+            break
+        time.sleep(0.02)
+    assert j["state"] == "done" and j["found"] == 1 and j["added"] == 1
+    pls = {p.name: p.tracks for p in db.local_playlists()}
+    assert "Meine Hardstyle" in pls and pls["Meine Hardstyle"][0].title == "Iris"

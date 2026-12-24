@@ -66,3 +66,43 @@ def main_artist(artist: str) -> str:
     """„trapeia/entris“ -> „trapeia“, „A & B“ -> „A“ (für Nachschlagen bei Last.fm & Co.)."""
     first = _SPLIT.split(artist or "")[0].strip()
     return first or artist
+
+
+def all_artists(artists: list[str], limit: int = 4) -> list[str]:
+    """Einzelne Namen einer Angabe („Hardwell & Sound Rush“ -> [„Hardwell“, „Sound Rush“]) – zerlegt auch Duos!
+    Nur zum Suchen und Vergleichen; Angaben ZUM Künstler holt look_up_acts."""
+    out: dict[str, str] = {}
+    for part in (p.strip() for a in artists or [] for p in _SPLIT.split(a or "")):
+        if part:
+            out.setdefault(part.lower(), part)
+    return list(out.values())[:limit] or [a for a in (artists or []) if a]
+
+
+def credited(artists: list[str], dz: dict | None = None) -> list[str]:
+    """Künstler so, wie sie genannt sind: die von Deezer geprüften Namen, sonst die Angabe selbst (ohne „slowed“ & Co.)."""
+    names = [str(c["name"]).strip() for c in (dz or {}).get("contributors") or [] if isinstance(c, dict) and c.get("name")]
+    for a in [] if names else artists or []:
+        _, kept, version = split_version("", [a])
+        names += [a] if a and not version else [k for k in kept if k != a]
+    return list(dict.fromkeys(n for n in names if n))
+
+
+_LIST = re.compile(r"\s*(?:/|,|\s+feat\.?\s+|\s+ft\.?\s+|\s+vs\.?\s+)\s*", re.I)     # zählt Künstler auf
+_PAIR = re.compile(r"\s*&\s*|\s+x\s+", re.I)                                        # kann zu EINEM Namen gehören
+
+
+def look_up_acts(names: list[str], look, limit: int = 3) -> list:
+    """Angaben zu Künstlern nachschlagen. „Camo & Krooked“ ist EIN Künstler, „Hardwell & Sound Rush“ sind zwei: deshalb
+    erst den ganzen Namen fragen und ihn nur zerlegen, wenn es ihn nicht gibt – sonst zählen fremde Namensvettern.
+    look(name) -> Ergebnis oder None (unbekannt)."""
+    out, todo, asked = [], list(names), 0
+    while todo and len(out) < limit and asked < 2 * limit:
+        name, asked = todo.pop(0), asked + 1
+        if (hit := look(name)) is not None:
+            out.append(hit)
+            continue
+        for cut in (_LIST, _PAIR):
+            if len(parts := [p for p in cut.split(name) if p]) > 1:
+                todo[:0] = parts
+                break
+    return out

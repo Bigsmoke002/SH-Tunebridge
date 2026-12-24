@@ -12,7 +12,7 @@ from collections import Counter
 from datetime import datetime
 
 from . import store
-from .matching import normalize
+from .matching import name_key
 from .versions import main_artist
 
 SOURCES = ("alle", "erkannt", "playlists")
@@ -40,22 +40,33 @@ def _events(source: str) -> list[dict]:
 
 def _song(t: dict) -> str:
     arts = t.get("artists") or [""]
-    return t.get("isrc") or f"{normalize(arts[0])}|{normalize(t.get('title') or '')}"
+    return t.get("isrc") or f"{name_key(arts[0])}|{name_key(t.get('title') or '')}"
 
 
 def _artist(t: dict) -> tuple[str, str]:
     arts = t.get("artists") or []
     name = main_artist(arts[0]).strip() if arts else ""
-    return normalize(name), name
+    return name_key(name), name
 
 
-def _bpm(e: dict) -> float | None:
+def _measured() -> dict[str, float]:
+    """Schon gemessene Tempi (Song-Schlüssel → BPM) in einem Rutsch – einzeln nachgeschlagen dauerte es bei großen
+    Bibliotheken mehrere Sekunden."""
+    with store._conn() as c:
+        rows = c.execute("SELECT key, value FROM cache WHERE ns='audiofeat'").fetchall()
+    out = {}
+    for r in rows:
+        f = json.loads(r["value"])
+        if f and f.get("bpm"):
+            out[r["key"]] = float(f["bpm"])
+    return out
+
+
+def _bpm(e: dict, measured: dict[str, float]) -> float | None:
     if e["bpm"]:
         return float(e["bpm"])
     t = e["t"]
-    key = t.get("isrc") or f"{normalize(', '.join(t.get('artists') or []))}|{normalize(t.get('title') or '')}"
-    f = store.cache_get("audiofeat", key)
-    return float(f["bpm"]) if f and f.get("bpm") else None
+    return measured.get(t.get("isrc") or f"{name_key(', '.join(t.get('artists') or []))}|{name_key(t.get('title') or '')}")
 
 
 def years(source: str = "alle") -> list[int]:
@@ -64,8 +75,11 @@ def years(source: str = "alle") -> list[int]:
 
 @store.memo_db()
 def overview(year: int | None = None, source: str = "alle") -> dict:
+    """year: None = alle Jahre, -1 = das neueste Jahr mit Einträgen."""
     source = source if source in SOURCES else "alle"
-    allev = _events(source)
+    allev, measured = _events(source), _measured()
+    if year == -1:
+        year = max((datetime.fromtimestamp(e["ts"]).year for e in allev), default=None)
     first_artist: dict[str, float] = {}
     for e in sorted(allev, key=lambda e: e["ts"]):
         k, _ = _artist(e["t"])
@@ -89,7 +103,7 @@ def overview(year: int | None = None, source: str = "alle") -> dict:
             artists[k] += 1
             names.setdefault(k, name)
         per_month[datetime.fromtimestamp(e["ts"]).month - 1] += 1
-        if (b := _bpm(e)) and 50 <= b <= 220:
+        if (b := _bpm(e, measured)) and 50 <= b <= 220:
             bpm_bins[int(b // 10 * 10)] += 1
             bpm_known += 1
     new_artists = [k for k, ts in first_artist.items() if year is None or datetime.fromtimestamp(ts).year == year]

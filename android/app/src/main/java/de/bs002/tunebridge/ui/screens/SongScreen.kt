@@ -1,7 +1,5 @@
 package de.bs002.tunebridge.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +50,7 @@ import de.bs002.tunebridge.ui.components.SectionLabel
 import de.bs002.tunebridge.ui.components.TbButton
 import de.bs002.tunebridge.ui.flag
 import de.bs002.tunebridge.ui.links
+import de.bs002.tunebridge.ui.openLink
 import de.bs002.tunebridge.ui.shownGenre
 import de.bs002.tunebridge.ui.str
 import de.bs002.tunebridge.ui.theme.Ico
@@ -206,12 +205,13 @@ fun LinkGrid(t: Track, direct: Map<String, String>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
         tiles.forEach { (id, name, link) ->
             val (url, isDirect) = link
+            val web = PLATFORMS.firstOrNull { it.first == id }?.third?.format(q)
             val color = STYLE[id] ?: 0xFF888888
             val c = androidx.compose.ui.graphics.Color(color)
             val shape = RoundedCornerShape(Tb.radiusSm)
             Row(
                 Modifier.weight(1f).clip(shape).background(Tb.bg2).border(1.dp, if (isDirect) c.copy(alpha = 0.35f) else Tb.line, shape)
-                    .clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.padding(10.dp),
+                    .clickable { openLink(ctx, url, web) }.padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, c.copy(alpha = 0.6f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {

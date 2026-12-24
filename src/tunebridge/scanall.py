@@ -33,12 +33,12 @@ def parse(spec: str) -> tuple[list[str], set[str]]:
 
 
 def _key(t: Track) -> str:
-    from .matching import hard_version, normalize
+    from .matching import hard_version, name_key
     from .versions import main_artist
     if t.isrc:      # ISRC + Fassung: ein Remix mit falscher Original-ISRC bleibt ein eigener Song
         kind, rest = hard_version(t.title)
         return f"{t.isrc.upper()}|{','.join(sorted(kind))}|{rest}"
-    return f"{normalize(main_artist(t.artists[0])) if t.artists else ''}|{normalize(t.title)}"
+    return f"{name_key(main_artist(t.artists[0])) if t.artists else ''}|{name_key(t.title)}"
 
 
 def collect(spec: str, job: dict) -> tuple[str, list[Track]]:

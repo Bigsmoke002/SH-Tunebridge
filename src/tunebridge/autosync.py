@@ -89,11 +89,12 @@ def _seen() -> dict:
         d = json.loads(store.meta_get(_SEEN) or "{}")
     except ValueError:
         d = {}
-    return {"base": d.get("base") or [], "keys": d.get("keys") or []}
+    return {"base": d.get("base") or [], "keys": d.get("keys") or [], "v5": d.get("v5") or []}
 
 
-def _save_seen(base: set, keys: list) -> None:
-    store.meta_set(_SEEN, json.dumps({"base": sorted(base), "keys": keys[-MAX_SEEN:]}))
+def _save_seen(base: set, keys: list, v5: set) -> None:
+    """v5: Dienste, deren Songs schon mit den neuen Kennungen (rekey.py) gemerkt sind."""
+    store.meta_set(_SEEN, json.dumps({"base": sorted(base), "keys": keys[-MAX_SEEN:], "v5": sorted(v5)}))
 
 
 # ------------------------------------------------------------------ Inbox
@@ -197,7 +198,7 @@ def _collect(sid: str, with_lists: bool) -> list[tuple[str, Track]]:
 
 # ------------------------------------------------------------------ Durchgang
 def run_once() -> dict:
-    from . import linkimport
+    from . import linkimport, rekey
     from .suggest import suggest
     if not _lock.acquire(blocking=False):
         return {"ok": False, "error": "läuft schon"}
@@ -207,7 +208,7 @@ def run_once() -> dict:
         cfg = settings()
         seen = _seen()
         base, keys = set(seen["base"]), list(seen["keys"])
-        known = set(keys)
+        known, before, v5 = set(keys), frozenset(keys), set(seen["v5"])
         local = {store.track_key(t) for p in store.local_playlists() for t in p.tracks}
         pls = store.local_playlists() + store.exported_playlists()
         items: list[dict] = []
@@ -227,7 +228,9 @@ def run_once() -> dict:
                 k = _h(store.track_key(t))
                 if k in known:
                     continue
-                if first or store.track_key(t) in local:
+                # Kennungen in anderen Schriften haben sich geändert: schon gesehene Songs einmal still übernehmen,
+                # sonst tauchen sie alle als „neu“ auf (und werden ggf. automatisch einsortiert)
+                if first or store.track_key(t) in local or (sid not in v5 and _h(rekey.old_track_key(t)) in before):
                     known.add(k)
                     keys.append(k)
                     continue
@@ -259,7 +262,8 @@ def run_once() -> dict:
                 keys.append(k)
                 found += 1
             base.add(sid)
-        _save_seen(base, keys)
+            v5.add(sid)
+        _save_seen(base, keys, v5)
         with _ilock:
             _save_inbox(items + inbox())
         cfg = settings()

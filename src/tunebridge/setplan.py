@@ -259,7 +259,7 @@ def export(jid: str, idx: list[int], fmt: str) -> dict:
     from .osutil import downloads_dir
     j = job(jid)
     text = render(j, idx, fmt)
-    safe = re.sub(r"[^\w\- ]+", "", j["playlist"]).strip()[:60] or "Set"
+    safe = " ".join(re.sub(r"[^\w\- ]+", " ", j["playlist"]).split())[:60].strip() or "Set"
     out = downloads_dir() / f"{safe} - Set {time.strftime('%Y%m%d-%H%M')}.{fmt}"
     out.write_text(text, encoding="utf-8")
     return {"path": str(out), "name": out.name, "folder": str(out.parent)}

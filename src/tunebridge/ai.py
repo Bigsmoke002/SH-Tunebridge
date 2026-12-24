@@ -40,7 +40,7 @@ from . import debuglog as dbg
 _KEY = "ai_settings"
 PROVIDERS = {
     "lokal": {"name": "Lokales Modell (eingebaut)", "cloud": False, "key": None,
-              "info": "Läuft komplett auf deinem Rechner (Einstellungen › Lokales LLM)."},
+              "info": "Läuft komplett auf deinem Rechner (Einstellungen › KI auf diesem PC)."},
     "eigen": {"name": "Eigener Server (llama.cpp / OpenAI-kompatibel)", "cloud": False, "key": "LLM_KEY",
               "info": "Z. B. dein eigener llama-server im Heimnetz. Adresse wie http://127.0.0.1:8080/v1"},
     "claude": {"name": "Claude (Anthropic)", "cloud": True, "key": "TB_ANTHROPIC_KEY",
@@ -197,7 +197,7 @@ def ready(provider: str | None = None) -> tuple[bool, str]:
         return False, "KI ist ausgeschaltet"
     if p == "lokal":
         from . import llm
-        return (True, "") if llm.settings()["enabled"] else (False, "Lokales LLM ist nicht aktiviert")
+        return (True, "") if llm.settings()["enabled"] else (False, "Die KI auf diesem PC ist ausgeschaltet")
     if p == "eigen":
         return (True, "") if s["eigen_url"] else (False, "Adresse des eigenen Servers fehlt")
     info = PROVIDERS[p]
@@ -205,7 +205,7 @@ def ready(provider: str | None = None) -> tuple[bool, str]:
         if not _which(info["cli"]):
             return False, f"{info['name']}: Programm nicht gefunden"
     elif not config.opt(info["key"]):
-        return False, f"API-Key für {info['name']} fehlt"
+        return False, f"Schlüssel für {info['name']} fehlt"
     if not s["consent"].get(p):
         return False, f"Bitte zuerst der Datenweitergabe an {info['name']} zustimmen"
     return True, ""
@@ -326,6 +326,7 @@ def ask(prompt: str, max_tokens: int = 300, provider: str | None = None, wait: f
         from . import llm
         text = llm.chat(prompt, wait=wait, max_tokens=max_tokens) or ""
     elif p == "eigen":
+        s = settings()
         text = _openai_compatible(s["eigen_url"], config.opt("LLM_KEY"), s["models"].get("eigen") or
                                   config.opt("LLM_MODEL") or "local", prompt, max_tokens, local=True)
     elif p == "claude":

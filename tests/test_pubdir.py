@@ -100,3 +100,29 @@ def test_huge_playlist_is_trimmed_to_server_limit(srv):
 def test_mail_message_before_link_message():
     with pytest.raises(pubdir.PubError, match="E-Mail"):
         pubdir.check_text("a@b.de", "Pseudonym", 2, 32)
+
+
+def test_rename_keeps_link_to_publication(srv):
+    allow()
+    playlist()
+    first = pubdir.publish("Meine Mischung", "BassKatze", confirm=True)["id"]
+    store.rename_playlist("Meine Mischung", "Neue Mischung")
+    pubdir.renamed("Meine Mischung", "Neue Mischung")
+    pubdir.publish("Neue Mischung", "BassKatze", confirm=True)
+    assert srv[-1][1]["id"] == first and srv[-1][1]["name"] == "Neue Mischung"
+
+
+def test_copy_into_chosen_playlist(srv, monkeypatch):
+    """„In meine Playlists“ im Verzeichnis: neue oder vorhandene Playlist, doppelte Songs werden übersprungen."""
+    from fastapi.testclient import TestClient
+
+    from tunebridge.web.app import app
+    allow()
+    playlist("Schon da")
+    item = {"name": "Fremde", "tracks": [{"title": "Song A", "artists": ["Künstler"], "isrc": "DEABC2400001"}, {"title": "Song B", "artists": ["Andere"]}]}
+    monkeypatch.setattr(pubdir, "_get", lambda path, params=None: item)
+    web = TestClient(app, base_url="http://127.0.0.1:8765")
+    r = web.post("/api/playlists/Schon da/merge", json={"src": "pubdir", "src_id": "b" * 24}).json()
+    assert r == {"name": "Schon da", "added": 1, "dupes": 1, "total": 2}
+    consent.save({"privacy": True, "server": {"domain": True, "verzeichnis": False}})
+    assert web.post("/api/playlists/Schon da/merge", json={"src": "pubdir", "src_id": "b" * 24}).status_code == 403

@@ -18,7 +18,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from . import config
+from . import config, loopback
 
 API = "https://ws.audioscrobbler.com/2.0/"
 AUTH_URL = "https://www.last.fm/api/auth/"
@@ -29,8 +29,7 @@ class LastfmError(RuntimeError):
 
 
 def callback_base() -> str:
-    port = os.environ.get("TUNEBRIDGE_PORT") or "8765"
-    return f"http://127.0.0.1:{port}/api/lastfm/callback"
+    return f"http://127.0.0.1:{loopback.port()}/api/lastfm/callback"
 
 
 def sign(params: dict, secret: str) -> str:
@@ -62,6 +61,10 @@ class LastfmLogin:
                               "bitte die Einrichtung durchgehen.")
         state = secrets.token_urlsafe(16)
         url = AUTH_URL + "?" + urlencode({"api_key": config.opt("LASTFM_API_KEY"), "cb": f"{callback_base()}/{state}"})
+        try:
+            loopback.expect("/api/lastfm/callback")
+        except loopback.PortBusy as e:
+            raise LastfmError(str(e)) from e
         self._login = {"state": "waiting", "url": url, "csrf": state, "expires": time.time() + 600}
         return {"state": "waiting", "url": url}
 

@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 
 from . import store
-from .matching import normalize
+from .matching import name_key
 
 GAP = 15 * 60
 MAX_ROWS = 5000
@@ -33,7 +33,7 @@ def _rows() -> list[dict]:
 def _same(a: dict, b: dict) -> bool:
     if a.get("isrc") and a.get("isrc") == b.get("isrc"):
         return True
-    return (normalize(a["title"]), normalize((a["artists"] or [""])[0])) == (normalize(b["title"]), normalize((b["artists"] or [""])[0]))
+    return (name_key(a["title"]), name_key((a["artists"] or [""])[0])) == (name_key(b["title"]), name_key((b["artists"] or [""])[0]))
 
 
 def sessions(rows: list[dict] | None = None, gap: int = GAP) -> list[dict]:

@@ -105,7 +105,7 @@ def fetch() -> list[dict]:
 def build(rows: list[dict]) -> dict:
     sys.path.insert(0, str(ROOT / "src"))
     from tunebridge.genres.taxonomy import TAXONOMY
-    from tunebridge.matching import normalize
+    from tunebridge.matching import normalize_ascii as normalize
 
     qid = lambda u: u.rsplit("/", 1)[1]  # noqa: E731
     nodes: dict[str, dict] = {}

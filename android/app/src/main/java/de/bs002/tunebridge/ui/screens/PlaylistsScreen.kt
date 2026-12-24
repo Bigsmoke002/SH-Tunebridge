@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -38,6 +39,7 @@ import de.bs002.tunebridge.data.PHONE
 import de.bs002.tunebridge.data.Playlist
 import de.bs002.tunebridge.ui.components.IconBtn
 import de.bs002.tunebridge.data.Track
+import de.bs002.tunebridge.data.rowKeys
 import de.bs002.tunebridge.ui.Fmt
 import de.bs002.tunebridge.ui.components.BtnKind
 import de.bs002.tunebridge.ui.components.Cover
@@ -209,8 +211,9 @@ fun PlaylistScreen(pc: String, name: String, back: () -> Unit, openSimilar: (Tra
         }
         if (p.tracks.size > 12) SearchField(q, { q = it }, Modifier.padding(horizontal = 20.dp))
         val shown = remember(p, q) { p.tracks.filter { q.isBlank() || "${it.title} ${it.artist}".contains(q.trim(), true) } }
+        val keys = remember(shown) { shown.rowKeys() }
         LazyColumn(contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 24.dp)) {
-            items(shown, key = { it.key }) { t ->
+            itemsIndexed(shown, key = { i, _ -> keys[i] }) { _, t ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(Tb.radiusSm)).clickable { sheet = t }.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

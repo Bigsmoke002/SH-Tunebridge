@@ -1,4 +1,4 @@
-"""Abgleich mit der Gemeinschafts-Genre-Datenbank (Einstellungen › Gemeinschaft).
+"""Abgleich mit der Gemeinschafts-Genre-Datenbank (Einstellungen › Datenschutz).
 
 Drei Einwilligungen (alle AUS, bis der Nutzer sie erlaubt – siehe consent.py):
 * genres      – eigene Einordnungen (von dir festgelegt / aus Playlist-Namen / beim Sortieren gelernt)
@@ -156,7 +156,7 @@ def _lib_pending() -> int:
     return len(lib_entries(None))
 
 
-def status() -> dict:
+def status(pending: bool = True) -> dict:
     from . import genredb
     try:
         last = json.loads(store.meta_get(_LAST) or "null")
@@ -167,6 +167,6 @@ def status() -> dict:
             "consent": {k: consent.server(k) for k in ("genres", "bibliothek", "genredb")},
             "privacy": bool(consent.get()["privacy_at"]), "domain": consent.get()["server"]["domain"],
             "votes_pending": len(genredb.upload_entries(1000)), "votes": genredb.counts(),
-            "lib_pending": _lib_pending(), "lib_sent": sent,
+            "lib_pending": _lib_pending() if pending else None, "lib_sent": sent,
             "lib_per_sync": LIB_PER_SYNC, "community": genredb.community_info(),
             "checked": float(store.meta_get("genredb:checked") or 0) or None}

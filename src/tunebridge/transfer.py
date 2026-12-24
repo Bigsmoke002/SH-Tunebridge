@@ -34,8 +34,27 @@ def load(service: str, pid: str) -> list[Track]:
         from . import linkimport
         jid, _, sel = pid.partition(":")
         return linkimport.tracks(jid, [int(x) for x in sel.split(",") if x.isdigit()] if sel else None)
+    if service == "url":                # pid = resolve_quick()-ID oder direkte öffentliche URL
+        from . import linkimport
+        return linkimport.resolved_tracks(pid)
+    from . import services
+    if services.reads_itself(service):  # Deezer, Last.fm, geladene Datei, YouTube-Kanal, Playlist von Freunden
+        return services.load(service, pid)[1]
     prov = get_provider(service)
     return prov.liked() if pid == "__liked__" else prov.playlist_tracks(pid)
+
+
+def _genres_first(job: dict) -> None:
+    """Auf diesen PC kommen die Songs mit Genre. Bestimmt der Link-Import sie gerade noch, wartet die Übertragung darauf."""
+    from . import linkimport
+    jid, _, sel = job["src_id"].partition(":")
+
+    def tick(done: int, total: int) -> None:
+        if job["cancel"]:
+            raise InterruptedError
+        job.update(state="genres", done=done, total=total)
+    linkimport.wait_genres(jid, [int(x) for x in sel.split(",") if x.isdigit()] if sel else None, tick)
+    job["done"] = 0
 
 
 def _match(prov, t: Track) -> Track | None:
@@ -50,6 +69,8 @@ def _match(prov, t: Track) -> Track | None:
 
 def _run(job: dict) -> None:
     try:
+        if job["src"] == "link" and job["dst"] == "local":
+            _genres_first(job)
         job["state"] = "loading"
         tracks = load(job["src"], job["src_id"])
         job["total"] = len(tracks)
@@ -94,8 +115,8 @@ def _run(job: dict) -> None:
                 except Exception as e:
                     if not job.get("dst_pid"):
                         job["dst_pid_created"] = pid
-                    raise RuntimeError(f"{e} (Playlist wurde angelegt – später „In bestehende Playlist“ wählen, "
-                                       f"dann wird fortgesetzt)") from e
+                    raise RuntimeError(f"{e} (Die Playlist ist schon angelegt. Wähle später „Vorhandene“ und "
+                                       f"diese Playlist, dann geht es dort weiter)") from e
                 job["url"] = getattr(prov, "playlist_url", lambda x: None)(pid) or job.get("url")
         job.update(state="done", found=len(found),
                    missing=[{"title": t.title, "artist": ", ".join(t.artists)} for t in missing])

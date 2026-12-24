@@ -14,7 +14,7 @@ from .ratelimit import LimitReached, httpx_hooks
 from .genres import classify
 from .genres.taxonomy import TAXONOMY
 from .models import Track
-from .matching import normalize
+from .matching import name_key, normalize_ascii
 from .recognize.engines import Recognition
 
 _http = httpx.Client(timeout=15, headers={"User-Agent": "tunebridge/0.1"},
@@ -31,9 +31,10 @@ def _dz(url: str, **kw) -> dict:
     return d
 
 
-def deezer(rec: Recognition) -> dict:
+def deezer(rec: Recognition, strict: bool = False) -> dict:
     """Deezer: kostenlos, ohne Key; liefert 30-s-Vorschau, BPM, Cover.
-    Reihenfolge: ISRC -> erweiterte Suche -> freie Suche (+ Abgleich, damit kein falscher Song kommt)."""
+    Reihenfolge: ISRC -> erweiterte Suche -> freie Suche (+ Abgleich, damit kein falscher Song kommt).
+    {} = nicht gefunden – oder Limit/Netzfehler; strict=True wirft die Fehler, damit man beides unterscheiden kann."""
     from .matching import best_match
 
     from .versions import main_artist, split_version
@@ -56,8 +57,12 @@ def deezer(rec: Recognition) -> dict:
         dbg.problem("deezer", "Song bei Deezer nicht gefunden (keine Hörprobe/BPM)", suche=f"{artist} – {title}", isrc=rec.isrc)
     except LimitReached as e:
         dbg.problem("deezer", f"Übersprungen: {e}")
+        if strict:
+            raise
     except (httpx.HTTPError, ValueError, KeyError) as e:
         dbg.error("deezer", "Deezer-Abfrage fehlgeschlagen", e)
+        if strict:
+            raise
     return {}
 
 
@@ -229,7 +234,7 @@ def title_tags(track: Track, hint: str | None = None) -> dict[str, float]:
             out[scene] = 80.0
             continue
         for chunk in re.split(r"\s*(?:&|/|,|\+| x | and | und )\s*", _VERSION_WORDS.sub(" ", part)):
-            key = normalize(chunk)
+            key = normalize_ascii(chunk)
             if not key or len(key) < 3:
                 continue
             hit, conf = _lookup(key)
@@ -282,12 +287,13 @@ def _known(track: Track, extra: dict) -> None:
 
 
 def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
-    from .versions import speed_label, split_version
+    from .versions import credited, look_up_acts, speed_label, split_version
 
     _, _, version = split_version(rec.title, rec.artists)
     if not version and rec.speed and abs(rec.speed - 1) > 0.03:
         version = speed_label(rec.speed)
     dz = deezer(rec)
+    names = credited(rec.artists, dz)
     track = Track(title=rec.title, artists=rec.artists, album=rec.album,
                   # Slowed/Sped-up: Deezer liefert das ORIGINAL (für Genre/Hörprobe) – dessen ISRC gehört nicht zur Version,
                   # sonst gilt die Version überall als derselbe Song wie das Original (Doppelte, Playlists)
@@ -380,11 +386,19 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
             if art_g:
                 steps.append(f"Künstler geprüft (Deezer, über Künstler + Titel): {', '.join(art_g)}")
             dropped = []
-            for k, v in lf.artist_tags(track.artist).items():
-                if fam and (g := classify({k: 1.0}).genre) and g not in fam:
-                    dropped.append(k)
-                    continue
-                tags.setdefault(k, v * 0.5)
+
+            def tags_of(name: str) -> dict | None:
+                try:
+                    return lf.artist_tags(name, exact=True) or None
+                except (httpx.HTTPError, LimitReached) as e:
+                    steps.append(f"Künstler-Tags ({name}): {e}")
+                    return {}
+            for atags in look_up_acts(names, tags_of):
+                for k, v in atags.items():
+                    if fam and (g := classify({k: 1.0}).genre) and g not in fam:
+                        dropped.append(k)
+                        continue
+                    tags[k] = max(tags.get(k, 0), v * 0.5)
             if dropped:
                 steps.append(f"Künstler-Tags verworfen (Namensvetter? passen nicht zu {', '.join(dict.fromkeys(x for x in [hint, *art_g[:2]] if x))}): "
                              f"{', '.join(dropped[:8])}")
@@ -396,7 +410,8 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
     # 60 Mikro-Genres brachte das die meisten Treffer (scripts/genre_bench/micro_*.py).
     if not c.subgenre or c.confidence < 0.6 or not track_tags:
         try:
-            mb = mb_tags(track)
+            mb_in = Track(title=track.title, artists=names or track.artists, isrc=track.isrc, genre=hint)
+            mb = mb_tags(mb_in)
             if mb:
                 for k, v in mb.items():
                     tags[k] = tags.get(k, 0) + v
@@ -413,17 +428,17 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
         steps.append(f"+ Deezer-Genres {dzg or '(keine)'} -> {c.genre} ({c.confidence})")
     track.tags = tags
     track.genre, track.subgenre, track.niche = c.genre, c.subgenre, c.niche
-    if track.niche and normalize(track.niche) in {normalize(a) for a in track.artists}:
+    if track.niche and name_key(track.niche) in {name_key(a) for a in track.artists}:
         track.niche = None          # Künstlername als Tag ist kein Genre („Daft Punk“)
     if (not track.genre or c.confidence <= 0.2) and (g := bpm_guess(dz.get("bpm"), list(rec.genres) + list(tags))):
         track.genre, track.subgenre, source = g, None, "bpm"
         c.confidence = 0.3
         steps.append(f"Tempo {dz.get('bpm')} BPM -> {g}")
-    # KI nur als letzter Notnagel: kein Genre aus unserer Liste gefunden. Sie bekommt die Tags mit
-    # und darf nichts überschreiben, wofür es eindeutige Tags gibt.
+    # KI nur als letzter Notnagel: kein Genre aus unserer Liste gefunden (oder nur grober Fallback <= 0.2).
+    # Sie bekommt die Tags mit und darf nichts überschreiben, wofür es eindeutige Tags gibt.
     # Ganz ohne Hinweise (keine Tags, Song bei Deezer unbekannt) fragen wir die KI gar nicht – sie würde raten.
     evidence = bool(tags) or bool(dz.get("id"))
-    if evidence and (not track.genre or track.genre not in TAXONOMY) and (g := llm_genre(track)):
+    if evidence and (not track.genre or track.genre not in TAXONOMY or c.confidence <= 0.2) and (g := llm_genre(track)):
         track.genre, track.subgenre, source = g, None, "llm_genre"
         c.confidence = 0.3
         steps.append(f"LLM -> {g}")

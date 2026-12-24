@@ -14,7 +14,7 @@ import time
 
 from . import debuglog as dbg
 from . import store
-from .matching import normalize
+from .matching import name_key
 from .models import Track
 from .recognize.engines import Recognition
 
@@ -28,7 +28,7 @@ def keys(rec: Recognition | Track) -> list[str]:
     out = []
     if rec.isrc:
         out.append(rec.isrc.upper())
-    out.append(f"{normalize(artists[0] if artists else '')}|{normalize(rec.title)}")
+    out.append(f"{name_key(artists[0] if artists else '')}|{name_key(rec.title)}")
     return out
 
 

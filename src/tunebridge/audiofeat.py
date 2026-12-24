@@ -171,19 +171,30 @@ def analyse(data: bytes, genre: str | None = None) -> dict:
 
 
 def features(t: Track, deezer_bpm: float | None = None, refresh: bool = False) -> dict | None:
-    """Tempo/Tonart/Energie für einen Song – aus dem Speicher oder aus der Deezer-Hörprobe. None = keine Hörprobe."""
+    """Tempo/Tonart/Energie für einen Song – aus dem Speicher oder aus der Deezer-Hörprobe. None = keine Hörprobe.
+    Gemerkt wird „keine Hörprobe“ nur, wenn Deezer das wirklich so gemeldet hat. Bei Netzfehlern bleibt der Song
+    offen (nächstes Mal neuer Versuch), bei erreichtem Deezer-Limit kommt ratelimit.LimitReached."""
     key = store.track_key(t)
     if not refresh and (hit := store.cache_get("audiofeat", key, max_age=_TTL)) is not None:
         return hit or None
+    import httpx
+
     from . import preview
-    data = None
-    for url in ([t.preview_url] if t.preview_url and "dzcdn" in (t.preview_url or "") else []) + \
-            preview._fresh_deezer_urls(t.isrc, t.ids.get("deezer"), t.artist, t.title):
-        if (data := preview._download(url)):
-            break
-    if not data:
-        store.cache_set("audiofeat", key, {})
-        return None
+    data = preview._download(t.preview_url) if t.preview_url and "dzcdn" in t.preview_url else None
+    if not data:                            # kein Link gespeichert oder abgelaufen -> aktuellen holen
+        try:
+            urls = preview._fresh_deezer_urls(t.isrc, t.ids.get("deezer"), t.artist, t.title, strict=True)
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            dbg.error("audio", "Deezer nicht erreichbar – Tempo/Tonart später", e, song=f"{t.artist} – {t.title}")
+            return None
+        if not urls:
+            store.cache_set("audiofeat", key, {})
+            return None
+        for url in urls:
+            if (data := preview._download(url)):
+                break
+        if not data:                        # Hörprobe gibt es, war aber nicht ladbar -> nicht merken
+            return None
     try:
         f = analyse(data, t.genre)
     except Exception as e:  # noqa: BLE001 – kaputte Datei darf nichts abbrechen

@@ -170,12 +170,43 @@ def test_failing_source_does_not_break_search(fake, monkeypatch):
     assert r["sources"] == ["deezer"] and "musicbrainz" in r["failed"] and r["tracks"]
 
 
+def test_quick_search_does_not_wait_for_slow_source(fake, monkeypatch):
+    """Schnelle Quellen sofort, der Rest mit der zweiten Anfrage – ohne die langsame Quelle doppelt zu fragen."""
+    import threading
+    only("deezer", "musicbrainz")
+    go, asked, real = threading.Event(), [], musicbrainz._get
+    monkeypatch.setattr(musicbrainz, "_get", lambda path, **k: (asked.append(path), go.wait(5), real(path, **k))[2])
+    monkeypatch.setattr(discover, "QUICK", 0.05)
+    r = discover.search_all("netsky", quick=True)
+    assert r["sources"] == ["deezer"] and r["pending"] == ["musicbrainz"] and r["failed"] == {} and r["tracks"]
+    threading.Timer(0.1, go.set).start()
+    r = discover.search_all("netsky")
+    assert r["sources"] == ["deezer", "musicbrainz"] and r["pending"] == [] and len(asked) == len(set(asked))
+    go.clear()
+    _common._RAM.clear()
+    a = discover.artist_page("dz:3", quick=True)
+    assert a["artist"]["name"] == "Netsky" and a["pending"] == ["musicbrainz"] and a["top"]
+    threading.Timer(0.1, go.set).start()
+    assert discover.artist_page("dz:3")["sources"] == ["deezer", "musicbrainz"] and not discover._LIVE
+
+
+def test_quick_search_waits_if_nothing_found_yet(fake, monkeypatch):
+    import time
+    only("deezer", "musicbrainz")
+    monkeypatch.setattr(discover, "QUICK", 0.01)
+    monkeypatch.setattr(deezer, "search_all", lambda q: {"tracks": [], "artists": [], "albums": []})
+    real = musicbrainz.search_all
+    monkeypatch.setattr(musicbrainz, "search_all", lambda q: (time.sleep(0.15), real(q))[1])
+    r = discover.search_all("netsky", quick=True)
+    assert r["pending"] == [] and r["artists"] and r["sources"] == ["deezer", "musicbrainz"]
+
+
 def test_artist_page_combines_sources(fake):
     only("deezer", "apple", "musicbrainz")
     a = discover.artist_page("3")                                # alte Links (nur Zahl) = Deezer
     assert a["artist"]["refs"] == {"deezer": "dz:3", "apple": "it:30", "musicbrainz": f"mb:{MBID}"}
     assert a["sources"] == ["deezer", "apple", "musicbrainz"]
-    assert a["artist"]["tags"] == ["drum and bass", "liquid funk"] and a["artist"]["life"] == "1989-03-22"
+    assert a["artist"]["tags"] == ["drum and bass", "liquid funk"] and a["artist"]["life"] == "seit 1989"
     assert a["artist"]["links"]["deezer"] == "https://www.deezer.com/artist/3"
     assert len(a["top"]) == 1 and a["top"][0]["with"] == ["Jenna G"] and a["top"][0]["sources"] == ["deezer", "apple"]
     titles = [x["title"] for x in a["albums"]]
@@ -185,6 +216,14 @@ def test_artist_page_combines_sources(fake):
         discover.artist_page("1; drop")
     with pytest.raises(ValueError):
         discover.artist_page("mb:nicht-uuid")
+
+
+def test_life_span_as_short_text():
+    life = musicbrainz._life
+    assert life({"type": "Person", "life-span": {"begin": "1989-03-22"}}) == "geboren 1989"
+    assert life({"type": "Group", "life-span": {"begin": "1996"}}) == "seit 1996"
+    assert life({"type": "Person", "life-span": {"begin": "1946-09-05", "end": "1991-11-24"}}) == "1946 – 1991"
+    assert life({}) is None and life({"life-span": {"begin": None}}) is None
 
 
 def test_ambiguous_namesakes_are_left_out(fake, monkeypatch):

@@ -1,9 +1,10 @@
-"""Eigenes App-Fenster über pywebview.
+"""Eigenes App-Fenster über pywebview – ohne Server und ohne Port (appwindow.py, inproc.py).
 
 Linux: Qt (PySide6). Windows: Edge WebView2 (fehlt es, wird es angeboten und von Microsoft installiert).
 macOS: WebKit (Cocoa).
-Windows ist immer eine Desktop-App: kein Browser-Ersatz – ein Fehler wird als Windows-Dialog gezeigt und
-unter <Daten>/logs/fenster-fehler.txt gespeichert. Linux/macOS: notfalls Chromium/Brave im App-Modus bzw. Browser."""
+SH-Tunebridge ist auf jedem System eine Desktop-App: kein Browser-Ersatz – ein Fehler wird als Dialog gezeigt und
+unter <Daten>/logs/fenster-fehler.txt gespeichert. Je Datenordner läuft sie nur einmal; ein zweiter Start holt das
+offene Fenster nach vorn."""
 
 from __future__ import annotations
 
@@ -11,29 +12,17 @@ from . import osutil
 
 import os
 from pathlib import Path
-import shutil
-import socket
 import subprocess
 import threading
 import time
 
-HOST, PORT = "127.0.0.1", int(os.environ.get("TUNEBRIDGE_APP_PORT") or 8765)   # anderer Port nur für Tests
-
-
-def _port_open() -> bool:
-    with socket.socket() as s:
-        return s.connect_ex((HOST, PORT)) == 0
-
-
-def _serve() -> None:
-    import uvicorn
-
-    uvicorn.Server(uvicorn.Config("tunebridge.web.app:app", host=HOST, port=PORT, log_level="warning")).run()
-
 
 def run() -> None:
-    url = f"http://{HOST}:{PORT}"
-    os.environ["TUNEBRIDGE_PORT"] = str(PORT)
+    from . import appwindow, ipc
+    from .inproc import CORE
+
+    if not _single():
+        return
     if os.environ.get("APPIMAGE"):
         try:  # Startmenü-Eintrag anlegen/aktualisieren (Pfad kann sich nach Updates/Verschieben ändern)
             from .update import heal_old_paths, integrate_desktop
@@ -41,23 +30,15 @@ def run() -> None:
             heal_old_paths()      # alte Starter nach Updates bis v0.6.0 wieder lauffähig machen
         except Exception as e:
             print("Startmenü-Eintrag nicht möglich:", e)
-    if not _port_open():
-        threading.Thread(target=_serve, daemon=True).start()
-        for _ in range(100):
-            if _port_open():
-                break
-            time.sleep(0.05)
-
-    # Tray/Schwebe-Icon gleich mit starten – nicht erst, wenn das App-Fenster fertig geladen ist
-    threading.Thread(target=_companion_early, daemon=True).start()
 
     # Zeichenweg (Software / GPU über Vulkan) wählen – siehe _gpu_mode
     if osutil.LINUX:
         _qt_env()
     try:
         import webview  # pywebview – optionales Extra "desktop"
-    except ImportError:
-        webview = None
+    except ImportError as e:
+        _window_failed(RuntimeError(f"Fensterteil fehlt im Programm ({e})"))
+        return
 
     if osutil.WINDOWS:
         from . import winapp
@@ -65,50 +46,87 @@ def run() -> None:
             winapp.register_version(__import__("tunebridge").__version__)
         except Exception:  # noqa: BLE001
             pass
-        if webview is None:
-            _window_failed(RuntimeError("Fensterteil (pywebview) fehlt im Programm"))
         if not winapp.ensure_webview2():
             _quit()
 
-    if webview is not None:
-        webview.settings["ALLOW_DOWNLOADS"] = True
-        win = webview.create_window("SH-Tunebridge", url, width=1320, height=860, min_size=(900, 620),
+    try:
+        CORE.start()
+        _serve_ipc(ipc, CORE)
+        # Tray/Schwebe-Icon gleich mit starten – nicht erst, wenn das App-Fenster fertig geladen ist
+        threading.Thread(target=_companion_early, daemon=True).start()
+
+        win = webview.create_window("SH-Tunebridge", html=appwindow.BLANK, width=1320, height=860, min_size=(900, 620),
                                     background_color="#0e1013", text_select=True)
+        appwindow.prepare(CORE)
+        appwindow.attach(win, CORE)
         _hooks(win)
         store = osutil.data_dir() / "webview"
         if osutil.LINUX and not store.exists() and os.path.isdir(os.path.expanduser("~/.local/share/tunebridge-webview")):
             store = os.path.expanduser("~/.local/share/tunebridge-webview")  # bisheriger Ort (Linux)
         icon = _window_icon()
         if osutil.LINUX:
-            try:   # Wayland: Fenster dem Startmenü-Eintrag „tunebridge.desktop“ zuordnen (Symbol in Taskleiste)
-                from PySide6.QtGui import QGuiApplication
-                QGuiApplication.setDesktopFileName("tunebridge")
-            except Exception:  # noqa: BLE001
-                pass
-        try:
-            webview.start(gui="qt" if osutil.LINUX else "edgechromium" if osutil.WINDOWS else None,
-                          private_mode=False, storage_path=str(store), icon=str(icon) if icon else None)
-        except Exception as e:  # noqa: BLE001
-            if osutil.WINDOWS:
-                _window_failed(e)          # Windows: Dialog statt Browser
-            from . import debuglog         # Linux/macOS: im Browser weitermachen statt still zu enden
-            debuglog.error("desktop", "App-Fenster konnte nicht starten – öffne im Browser", e)
-        else:
-            # Fenster zu = App zu: offene Hintergrundarbeiten (Login-Warten, Downloads) nicht abwarten.
-            # Der LLM-Server endet mit (Linux: PDEATHSIG, sonst atexit), Datenbank-Schreibvorgänge sind Transaktionen.
-            _quit()
+            # Wayland: Fenster dem Startmenü-Eintrag „tunebridge.desktop“ zuordnen (Symbol in Taskleiste)
+            from PySide6.QtGui import QGuiApplication
+            QGuiApplication.setDesktopFileName("tunebridge")
+        webview.start(gui="qt" if osutil.LINUX else "edgechromium" if osutil.WINDOWS else None,
+                      private_mode=False, storage_path=str(store), icon=str(icon) if icon else None)
+    except Exception as e:  # noqa: BLE001
+        _window_failed(e)
+    # Fenster zu = App zu: offene Hintergrundarbeiten (Login-Warten, Downloads) nicht abwarten.
+    # Der LLM-Server endet mit (Linux: PDEATHSIG, sonst atexit), Datenbank-Schreibvorgänge sind Transaktionen.
+    _quit()
 
-    for b in ("chromium", "brave", "google-chrome-stable", "vivaldi"):
-        if osutil.LINUX and shutil.which(b):
-            subprocess.Popen([b, f"--app={url}", "--class=tunebridge", "--window-size=1320,860"])
-            break
-    else:
-        import webbrowser
-        webbrowser.open(url)
+
+def _serve_ipc(ipc, core) -> None:
     try:
-        while True:  # Server weiterlaufen lassen, solange das Fenster offen ist
-            time.sleep(3600)
-    except KeyboardInterrupt:
+        ipc.serve(core)
+    except Exception as e:  # noqa: BLE001 – ohne Tray/Schwebe-Icon läuft die App trotzdem
+        from . import debuglog
+        debuglog.error("desktop", "Verbindung für Tray und Schwebe-Icon nicht möglich", e)
+
+
+def _single() -> bool:
+    """True: wir dürfen starten. False: Die App läuft schon – ihr Fenster wurde nach vorn geholt."""
+    from . import ipc
+    for _ in range(40):                     # beim Neustart nach einem Update endet die alte Version gerade erst
+        if ipc.claim():
+            _retire_old()
+            return True
+        try:
+            ipc.request("/api/window/show", {}, timeout=5)
+            return False
+        except (RuntimeError, OSError, TimeoutError):
+            time.sleep(0.3)
+    _message("SH-Tunebridge läuft schon, antwortet aber nicht.\n\nBitte über das Symbol in der Statusleiste beenden "
+             "(oder den Rechner neu anmelden) und dann erneut starten.")
+    return False
+
+
+def _retire_old() -> None:
+    """Läuft noch eine Version bis v0.14 mit denselben Daten (z. B. versteckt in der Statusleiste)? Dann beenden –
+    zwei Apps auf einer Datenbank würden sich gegenseitig Abgleich und Tray-Symbol doppeln."""
+    import json
+    import socket
+    import urllib.request
+    from . import config
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        if s.connect_ex(("127.0.0.1", 8765)) != 0:
+            return
+    base = "http://127.0.0.1:8765"
+    try:
+        with urllib.request.urlopen(f"{base}/api/status", timeout=3) as r:
+            st = json.load(r)
+        if not st.get("version") or Path(st.get("data") or "/").resolve() != config.DATA.resolve():
+            return                          # anderes Programm oder andere Daten: nicht anfassen
+        urllib.request.urlopen(urllib.request.Request(f"{base}/api/app/quit", data=b"{}", method="POST",
+                                                      headers={"Content-Type": "application/json"}), timeout=3).close()
+        for _ in range(30):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", 8765)) != 0:
+                    return
+            time.sleep(0.1)
+    except (OSError, ValueError):
         pass
 
 
@@ -121,11 +139,14 @@ def _window_icon() -> Path | None:
 
 
 def _window_failed(e: BaseException) -> None:
-    """Windows: Fenster ging nicht auf -> Grund immer lokal speichern, als Dialog zeigen, App beenden."""
+    """Fenster ging nicht auf -> Grund immer lokal speichern, als Dialog zeigen, App beenden."""
     import traceback
     from datetime import datetime
-    from .web import app as web
-    web.WINDOW_STATE.update(error=f"{type(e).__name__}: {e}")
+    try:
+        from .web import app as web
+        web.WINDOW_STATE.update(error=f"{type(e).__name__}: {e}")
+    except Exception:  # noqa: BLE001 – auch die App-Logik kann der Grund sein
+        pass
     try:
         log = osutil.data_dir() / "logs" / "fenster-fehler.txt"
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -135,19 +156,46 @@ def _window_failed(e: BaseException) -> None:
     try:
         from . import debuglog
         debuglog.error("desktop", "App-Fenster konnte nicht starten", e)
-        from . import winapp
-        winapp.message(f"Das App-Fenster konnte nicht starten:\n{type(e).__name__}: {e}\n\n"
-                       + (f"Details: {log}\n\n" if log else "")
-                       + "Hilft meist: SH-Tunebridge neu installieren (Setup) oder Microsoft Edge WebView2 neu installieren.\n"
-                       "Fehler melden: https://github.com/Bigsmoke002/SH-Tunebridge/issues",
-                       flags=winapp.MB_OK | winapp.MB_ICONERROR)
+        tip = ("SH-Tunebridge neu installieren (Setup) oder Microsoft Edge WebView2 neu installieren." if osutil.WINDOWS
+               else "SH-Tunebridge neu laden (AppImage) bzw. mit „[desktop]“ installieren." if osutil.LINUX
+               else "SH-Tunebridge neu installieren.")
+        _message(f"Das App-Fenster konnte nicht starten:\n{type(e).__name__}: {e}\n\n"
+                 + (f"Details: {log}\n\n" if log else "") + f"Hilft meist: {tip}\n"
+                 "Fehler melden: https://github.com/Bigsmoke002/SH-Tunebridge/issues")
     finally:
         _quit()
 
 
+def _message(text: str) -> None:
+    """Hinweis als Dialog des Systems – auch wenn das App-Fenster selbst nicht geht."""
+    if osutil.WINDOWS:
+        from . import winapp
+        winapp.message(text, flags=winapp.MB_OK | winapp.MB_ICONERROR)
+        return
+    print(text)
+    if osutil.MACOS:
+        import json
+        cmds = [["osascript", "-e", f'display dialog {json.dumps(text, ensure_ascii=False)} with title "SH-Tunebridge" '
+                                    'buttons {"OK"} default button 1']]
+    else:
+        cmds = [["kdialog", "--title", "SH-Tunebridge", "--error", text],
+                ["zenity", "--error", "--title=SH-Tunebridge", "--no-markup", f"--text={text}"],
+                ["notify-send", "SH-Tunebridge", text]]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("QT_", "QTWEBENGINE"))}
+    for c in cmds:
+        try:
+            if subprocess.run(c, env=env, timeout=600).returncode in (0, 1):
+                return
+        except (OSError, subprocess.SubprocessError):
+            continue
+
+
 def _quit() -> None:
-    from . import llm
+    from . import ipc, llm
+    from .inproc import CORE
     llm.stop()
+    CORE.stop(1.5)          # Datenverbrauch u. Ä. noch speichern
+    ipc.close()
     os._exit(0)
 
 
@@ -211,6 +259,13 @@ def _hooks(win) -> None:
         from PySide6.QtGui import QGuiApplication
         gui(lambda: QGuiApplication.clipboard().setText(text))
 
+    def save_as(name: str) -> str | None:
+        """„Speichern unter“ des Systems. None = abgebrochen."""
+        from webview import FileDialog
+        got = win.create_file_dialog(FileDialog.SAVE, directory=str(osutil.downloads_dir()), save_filename=name)
+        got = got[0] if isinstance(got, (list, tuple)) and got else got
+        return str(got) if got else None
+
     def enable_paste():
         # pywebview schaltet das Rechtsklick-Menü ab -> eigenes Menü in der Oberfläche; dafür darf die Seite
         # auf Klick hin einfügen/kopieren (nur unsere eigene Seite wird in diesem Fenster geladen)
@@ -223,7 +278,7 @@ def _hooks(win) -> None:
                     if hasattr(QWebEngineSettings.WebAttribute, a):
                         st.setAttribute(getattr(QWebEngineSettings.WebAttribute, a), True)
             gui(apply)
-        except Exception:  # noqa: BLE001 – andere Plattform/ältere Qt-Version: Server-Zwischenablage greift
+        except Exception:  # noqa: BLE001 – andere Plattform/ältere Qt-Version: Zwischenablage über /api/clipboard greift
             pass
 
     def gpu_ok():
@@ -236,16 +291,16 @@ def _hooks(win) -> None:
         if osutil.LINUX:
             enable_paste()
             threading.Timer(5.0, gpu_ok).start()   # Fenster läuft stabil mit dem gewählten Zeichenweg
-        web.companion_ensure(PORT)
+        web.companion_ensure()
 
-    web.WINDOW_HOOKS.update(show=show, quit=_quit)
+    web.WINDOW_HOOKS.update(show=show, quit=_quit, save_as=save_as)
     if osutil.LINUX:
         web.WINDOW_HOOKS.update(clipboard_get=clipboard_get, clipboard_set=clipboard_set)
     win.events.closing += closing
     win.events.loaded += loaded
     win.events.shown += lambda: (web.WINDOW_STATE.update(shown=True), meter_pause(False))
     # Minimiert oder im Tray: Qt meldet der Seite das nicht zuverlässig als „versteckt“ und zeichnet weiter →
-    # Pegelanzeige (WebSocket + Aufnahme) selbst anhalten, beim Wiederherstellen fortsetzen.
+    # Pegelanzeige (samt Aufnahme) selbst anhalten, beim Wiederherstellen fortsetzen.
     # Unter Wayland kommt „minimiert“ gar nicht bei Qt an (kein solcher Zustand im Protokoll) – dort greift nur das Tray.
     win.events.minimized += lambda: meter_pause(True)
     win.events.restored += lambda: meter_pause(False)
@@ -257,7 +312,7 @@ def _hooks(win) -> None:
 def _companion_early() -> None:
     try:
         from .web import app as web
-        web.companion_ensure(PORT)
+        web.companion_ensure()
     except Exception as e:  # noqa: BLE001 – ohne Begleiter läuft die App trotzdem
         print("Begleiter nicht gestartet:", e)
 

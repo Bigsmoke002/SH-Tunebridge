@@ -17,6 +17,12 @@ from ...versions import main_artist, split_version
 API = "https://ws.audioscrobbler.com/2.0/"
 _TAGS_TTL = 30 * 86400
 _SIM_TTL = 7 * 86400
+_KEY_BLOCKED: dict[str, tuple[float, str]] = {}
+_FATAL_ERRORS = {8, 10, 11, 16, 26, 33}
+
+
+class LastFMError(httpx.HTTPError):
+    """Last.fm-API-Fehler (z. B. Pro-Pflicht Fehler 33, ungültiger Key, Ausfall) – darf nicht als {} gecacht werden."""
 
 
 def lookup_track(track: Track) -> Track:
@@ -27,10 +33,10 @@ def lookup_track(track: Track) -> Track:
 
 def same_song(t: Track, artist: str, title: str) -> bool:
     """Passen Künstler und Titel beide zu unserem Song? (Schreibweisen/Feat. werden toleriert)"""
-    from ...matching import normalize
+    from ...matching import name_key
     from rapidfuzz import fuzz
-    a = fuzz.token_set_ratio(normalize(t.artist), normalize(artist))
-    b = fuzz.token_set_ratio(normalize(t.title), normalize(title))
+    a = fuzz.token_set_ratio(name_key(t.artist), name_key(artist))
+    b = fuzz.token_set_ratio(name_key(t.title), name_key(title))
     return a >= 80 and b >= 80
 
 
@@ -42,9 +48,12 @@ class LastFM:
                                  event_hooks=ratelimit.httpx_hooks("lastfm", max_wait=3))
 
     def _call(self, method: str, **params) -> dict:
-        """Wirft ratelimit.LimitReached, wenn Last.fm gerade pausiert – Aufrufer cachen dann nichts."""
+        """Wirft ratelimit.LimitReached bzw. LastFMError (httpx.HTTPError), wenn Last.fm blockiert – Aufrufer cachen dann nichts."""
         from ... import ratelimit
         import time
+        blocked = _KEY_BLOCKED.get(self.key)
+        if blocked and time.time() < blocked[0]:
+            raise LastFMError(blocked[1])
         for attempt in range(2):   # Last.fm liefert gelegentlich eine Fehlerseite statt JSON -> 1× wiederholen
             r = self.http.get(API, params={"method": method, "api_key": self.key, "format": "json",
                                            "autocorrect": 1, **params})
@@ -57,9 +66,17 @@ class LastFM:
                 if attempt:
                     raise httpx.HTTPError(f"Last.fm: ungültige Antwort (HTTP {r.status_code})") from None
                 time.sleep(1.0)
-        if data.get("error") == 29:   # Last.fm: „Rate limit exceeded“
+        err = data.get("error")
+        if err == 29:   # Last.fm: „Rate limit exceeded“
             p = ratelimit.blocked("lastfm", None, "Fehler 29: Rate limit exceeded")
             raise ratelimit.LimitReached("lastfm", p, f"Last.fm-Limit erreicht – Pause {round(p)} s")
+        if err in _FATAL_ERRORS or (r.status_code in (401, 403) and err is not None):
+            msg = data.get("message") or f"HTTP {r.status_code}"
+            reason = (f"Last.fm-Fehler 33 (Pro-Abo für diesen API-Key nötig): {msg}" if err == 33
+                      else f"Last.fm-Fehler {err}: {msg}")
+            if err in (10, 26, 33):
+                _KEY_BLOCKED[self.key] = (time.time() + 300, reason)
+            raise LastFMError(reason)
         if r.status_code >= 500:
             r.raise_for_status()
         if "error" in data:
@@ -108,13 +125,15 @@ class LastFM:
                 tags.setdefault(k, v * 0.5)
         return tags
 
-    def artist_tags(self, artist: str) -> dict[str, float]:
+    def artist_tags(self, artist: str, exact: bool = False) -> dict[str, float]:
+        """exact: genau diesen Namen fragen („Camo & Krooked“), sonst den ersten einer Aufzählung."""
         from ... import store
 
-        key = main_artist(artist).lower()
+        artist = artist if exact else main_artist(artist)
+        key = artist.lower()
         if (hit := store.cache_get("lastfm_artist_tags", key, max_age=_TAGS_TTL)) is not None:
             return hit
-        data = self._call("artist.getTopTags", artist=main_artist(artist))
+        data = self._call("artist.getTopTags", artist=artist)
         tags = {t["name"].lower(): float(t["count"]) for t in data.get("toptags", {}).get("tag", [])[:15]
                 if int(t["count"]) > 0}
         store.cache_set("lastfm_artist_tags", key, tags)

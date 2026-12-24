@@ -30,8 +30,12 @@ def _library() -> list[tuple[Track, list[str]]]:
 
 
 def find(t: Track, deezer_bpm: float | None = None) -> dict:
-    from . import audiofeat
-    f = audiofeat.features(t, deezer_bpm=deezer_bpm)
+    from . import audiofeat, ratelimit
+    try:
+        f = audiofeat.features(t, deezer_bpm=deezer_bpm)
+    except ratelimit.LimitReached as e:
+        return {"song": None, "matches": [], "unmeasured": 0, "total": 0,
+                "error": f"{e} – bitte gleich nochmal versuchen"}
     if not f or not (f.get("bpm") or f.get("camelot")):
         return {"song": None, "matches": [], "unmeasured": 0, "total": 0,
                 "error": "Für diesen Song gibt es keine Hörprobe – Tempo und Tonart unbekannt"}

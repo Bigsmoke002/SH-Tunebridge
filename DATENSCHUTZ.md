@@ -1,6 +1,6 @@
 # Datenschutz bei SH-Tunebridge
 
-*Stand: 3. November 2026*
+*Stand: 24. Dezember 2026*
 
 SH-Tunebridge ist eine Desktop-App, die **auf deinem Rechner** läuft. Kein Konto, kein Tracking, keine
 Werbung. Grundsatz: **nur anonym bzw. pseudonym und nur das Nötigste.** Der Entwickler erhält nur dann
@@ -110,12 +110,12 @@ Für diese Dienste gelten deren eigene Datenschutzbestimmungen.
 
 ## Aufnahme nur auf Klick
 Aufgenommen und gesendet wird **nur**, wenn du auf den Kreis „Erkennen“ klickst (oder auf das Schwebe-Icon bzw.
-„Jetzt erkennen“ im Statusleisten-Menü, falls du diese eingeschaltet hast). Der Schalter
-„Dauer-Modus“ startet von sich aus nichts; erst der Klick startet ihn, der nächste Klick beendet ihn.
+„Jetzt erkennen“ im Statusleisten-Menü, falls du diese eingeschaltet hast). Die Auswahl
+„Durchgehend“ startet von sich aus nichts; erst der Klick startet das Erkennen, der nächste Klick beendet es.
 Die Pegelanzeige für Desktop-Audio wird nur auf deinem Rechner berechnet. Tempo, Tonart und Energie
 misst die App ebenfalls nur lokal an der öffentlichen 30-s-Hörprobe (Deezer); die Hörprobe wird dafür nur im
 Arbeitsspeicher dekodiert und nicht gespeichert – gespeichert werden nur die drei Zahlen. Das Mikrofon wird nur
-während einer Erkennung oder bei „Pegel testen“ geöffnet.
+während einer Erkennung oder beim Mikrofontest („Testen (10 s, bleibt auf dem PC)“) geöffnet.
 
 Wählst du unter „Gerät“ eine einzelne **Anwendung** (z. B. nur den Browser), wird nur deren Ton
 aufgenommen. Sprach- und Videochat-Programme (Discord, Teams, Zoom, Skype …) werden dort nie angeboten.
@@ -154,14 +154,14 @@ iTunes ~20/min, Shazam vorsichtig 12/min). Blockt ein Dienst trotzdem, pausiert 
   nur lokal auf Pausen und Klangwechsel (Pegel/Frequenzbänder im Arbeitsspeicher, nichts wird
   gespeichert oder gesendet). Zusätzlich liest sie über die Linux-Mediensteuerung (MPRIS), ob dein
   Player einen neuen Titel meldet. Das gilt nur, solange du den Dauer-Modus selbst gestartet hast.
-- Unter Einstellungen › Speicher & Cache siehst du, was wie viel Platz belegt, und kannst es leeren.
+- Unter Einstellungen › Sicherung und Speicher › Zwischenspeicher siehst du, was wie viel Platz belegt, und kannst es leeren.
 
 ## KI-Analyse (Claude, OpenAI, Gemini, Programme auf deinem Rechner, eigener Server)
 
-Standard ist das **lokale Modell** – dabei verlässt nichts deinen Rechner. Wählst du unter Einstellungen › KI
-einen Cloud-Anbieter, brauchst du einen **eigenen API-Key** und musst der Weitergabe einmal ausdrücklich zustimmen.
-Gesendet werden dann nur Künstler, Titel, Album, Tags und Genre-Ergebnisse, bei einer Playlist-Analyse und bei der
-„KI-Prüfung“ beim Sortieren (nur wenn du sie einschaltest) die Songliste mit diesen Angaben.
+Standard ist das **lokale Modell** – dabei verlässt nichts deinen Rechner. Wählst du unter Einstellungen ›
+Erkennung und Genres › KI-Anbieter einen Cloud-Anbieter, brauchst du einen **eigenen API-Key** und musst der Weitergabe einmal ausdrücklich zustimmen.
+Gesendet werden dann nur Künstler, Titel, Album, Tags und Genre-Ergebnisse, bei einer Playlist-Analyse und bei
+„Beim Sortieren mitprüfen“ (nur wenn du es einschaltest) die Songliste mit diesen Angaben.
 Kein Ton, keine Konten. Empfänger ist der jeweilige Anbieter (Anthropic, OpenAI, Google); es gelten deren
 Bedingungen und Datenschutzbestimmungen, die Kosten rechnet der Anbieter direkt mit dir ab. Bei kostenlosen
 Gemini-Keys kann Google Eingaben zur Verbesserung seiner Dienste nutzen (laut Google nicht im EWR, UK und der
@@ -170,14 +170,18 @@ Login-Daten von Abos (ChatGPT, Claude, Gemini) liest die App nie aus. Ist ein **
 installiert (Claude Code, Codex CLI, Gemini CLI), kann die App es auf deinen Wunsch starten und ihm die Frage geben –
 das Programm meldet sich selbst an, es gelten dessen Bedingungen; Zustimmung wie bei den API-Keys. Lokale Server
 (llama.cpp, Ollama, LM Studio, Jan) sucht die App nur auf deinem eigenen Rechner (127.0.0.1).
-Nutzt du **mehrere KIs zusammen** („Abstimmung“), gehen dieselben Angaben an jede gewählte KI.
+Nutzt du **mehrere KIs zusammen** („Abstimmen“), gehen dieselben Angaben an jede gewählte KI.
 
 ## Links einfügen, Playlists ansehen, Hörproben
 
-Fügst du einen Link ein, liest SH-Tunebridge über die **offiziellen Schnittstellen** nur Titel, Künstler, Album
-und ISRC: Deezer (öffentlich), Spotify (deine eigene Spotify-App, nur eigene Playlists), TIDAL (deine Verbindung),
-Apple (iTunes-Lookup), YouTube (oEmbed bzw. dein eigener API-Key), SoundCloud (oEmbed). Dabei sieht der jeweilige
-Dienst deine IP-Adresse. Es wird nie Musik heruntergeladen.
+Fügst du einen Link ein (unter **Dienste › Link oder Datei** oder als Quelle unter **Dienste › Übertragen**), liest
+SH-Tunebridge über offizielle Schnittstellen bzw. öffentlich abrufbare Vorschau-/Embed-Seiten nur Titel, Künstler,
+Album, Dauer und ISRC: Deezer (öffentliche API), Spotify (eigene Spotify-App; ohne Login oder bei redaktionellen/fremden
+Playlists die öffentliche Embed-Seite `open.spotify.com/embed`, bis 100 Songs), TIDAL (deine Verbindung),
+Apple Music (iTunes-Lookup bzw. öffentliche Playlist-Webseite, bis 100 Songs), YouTube (oEmbed, eigener API-Key bzw.
+öffentliche Playlist-Webseite mit nicht-personalisiertem Einwilligungs-Cookie, bis 100 Songs), SoundCloud (oEmbed).
+Dabei sieht der jeweilige Dienst deine IP-Adresse. Es werden weder fremde App-Tokens extrahiert noch Musik
+heruntergeladen.
 Hörproben sind die offiziellen 30-Sekunden-Ausschnitte von Deezer bzw. Apple. Der Player spielt sie **direkt
 vom Anbieter** ab (Streaming) – SH-Tunebridge lädt sie dafür nicht herunter und speichert sie nicht; nur die
 Abspiel-Adresse liegt kurz im Arbeitsspeicher. Unter dem Player steht, woher die Hörprobe kommt
@@ -187,7 +191,7 @@ Abspiel-Adresse liegt kurz im Arbeitsspeicher. Unter dem Player steht, woher die
 das Bild lädt dein Rechner jedes Mal direkt beim Anbieter (Hinweis „Cover: Deezer“ o. Ä. mit Link). Sicherungen
 und Exporte enthalten keine Cover- oder Hörproben-Adressen.
 
-Playlists deiner verbundenen Dienste (Seitenleiste „Deine Dienste“, Seite „Playlists“) werden nur angezeigt:
+Playlists deiner verbundenen Dienste (unter „Dienste › Konten“ und „Meine Musik › Playlists“) werden nur angezeigt:
 Titel, Künstler, Album und Cover-Adressen liegen höchstens 10 Minuten im Arbeitsspeicher, nichts davon wird
 auf die Platte geschrieben.
 
@@ -269,7 +273,7 @@ Erst dann sieht die jeweilige Seite deine IP-Adresse; dort gelten deren Bedingun
 
 ## Discord-Status (optional, Standard: aus)
 
-Schaltest du unter Einstellungen › Discord-Status die Anzeige ein, übergibt SH-Tunebridge dem **Discord-Programm
+Schaltest du unter Einstellungen › Handy und Discord die Anzeige ein, übergibt SH-Tunebridge dem **Discord-Programm
 auf deinem Rechner** (lokale Schnittstelle, kein Internet-Umweg über den Entwickler), was du dort ausgewählt hast:
 erkannter Song bzw. laufende Hörprobe (Titel, Künstler), auf Wunsch Cover-Adresse, Genre, Laufzeit, ein Link zum
 Song bei Deezer und der Bereich der App, in dem du gerade bist (z. B. „Sortiert eine Playlist“ – keine Namen von
@@ -400,7 +404,7 @@ Die übernommenen Songs werden wie eigene Erkennungen mit gekoppelten PCs abgegl
   `shtunebridge.bs002.de` („Unterwegs abgleichen“). Sonst nichts – keine Google-Play-Dienste, kein Firebase, keine Analyse-, Absturz-
   oder Werbe-SDKs, keine Telemetrie. Android-Sicherungen in die Cloud sind für die App abgeschaltet.
 
-**Koppeln und Abgleich mit dem PC:** Unter Einstellungen › Handy zeigt der PC einen QR-Code mit seinen Adressen
+**Koppeln und Abgleich mit dem PC:** Unter Einstellungen › Handy und Discord zeigt der PC einen QR-Code mit seinen Adressen
 im eigenen Netz und einem Einmal-Code (100 Bit, 5 Minuten gültig, höchstens 8 Versuche, nur einmal nutzbar).
 Gekoppelt wird nur mit **Zustimmung auf beiden Geräten**: Das Handy zeigt vorher, welche Adressen es benutzt und
 was wann übertragen wird; danach zeigen Handy und PC dieselbe vierstellige Prüfzahl, und der PC fragt mit Gerätename,
@@ -416,7 +420,7 @@ mit Zeitstempel und Einmal-Kennung gegen Wiederholung geschützt. Übertragen we
 
 Songs vom Handy reichert der PC wie eigene Erkennungen an (Genre, BPM … über die Dienste in der Tabelle oben).
 Der PC nimmt Handy-Anfragen nur auf einem eigenen Port (8766) an und nur, solange ein Kopplungs-Code offen ist oder
-ein Handy gekoppelt und der Abgleich eingeschaltet ist. **Welche Netze**, legst du unter Einstellungen › Handy fest:
+ein Handy gekoppelt und der Abgleich eingeschaltet ist. **Welche Netze**, legst du unter Einstellungen › Handy und Discord fest:
 alle erkannten Heimnetze und VPNs (z. B. 192.168.178.0/24, 10.0.0.0/24, VPN), nur bestimmte oder nur das
 Hauptnetz. Der PC lauscht dann ausschließlich auf seinen Adressen in diesen Netzen und nimmt nur Anfragen aus ihnen
 an; virtuelle Netze (Docker, VMs) werden nie geöffnet. Erkannt werden die Netze aus den eigenen Netzwerkkarten des
@@ -425,20 +429,20 @@ PCs – dafür wird nichts gesendet. Der PC teilt dem gekoppelten Handy beim Abg
 
 **Netzwerke erkennen nur mit Zustimmung (PC und Handy):** Bevor SH-Tunebridge die eigenen Netzwerkkarten ausliest
 (IP-Adressen, Netze wie 192.168.178.0/24, Name der Karte, beim PC auch welche Karte ins Internet geht), fragt es
-ausdrücklich – am PC unter Einstellungen › Handy, am Handy beim ersten Koppeln. Ohne Zustimmung wird nichts
+ausdrücklich – am PC unter Einstellungen › Handy und Discord, am Handy beim ersten Koppeln. Ohne Zustimmung wird nichts
 ausgelesen, der PC öffnet keinen Handy-Zugang, und das Handy gleicht nicht ab; am PC ist das auch serverseitig
 erzwungen (getestet in `tests/test_privacy.py`). Es wird kein Netz durchsucht, keine anderen Geräte, keine
-WLAN-Namen, kein Standort; die Angaben bleiben auf dem Gerät. Widerruf jederzeit: PC unter Einstellungen › Handy ›
-Netzwerke, Handy unter Mehr › Datenschutz › „Netzwerke erkennen“.
+WLAN-Namen, kein Standort; die Angaben bleiben auf dem Gerät. Widerruf jederzeit: PC unter Einstellungen › Handy
+und Discord › „Zustimmung widerrufen“, Handy unter Mehr › Datenschutz › „Netzwerke erkennen“.
 
 **Netze am Handy:** Je PC wählst du „Alle“, „Bestimmte“ oder „Nur diese“ Adressen. Die App liest dafür nur die
 eigenen Netzwerkkarten des Handys (keine Standort- oder WLAN-Berechtigung) und spricht einen PC nur an, wenn das
 Handy gerade im selben Netz ist – in fremden WLANs wird nichts versucht. Die
-eigentliche App-Oberfläche bleibt nur auf deinem Rechner erreichbar. „Entfernen“ (PC) bzw. „Entkoppeln“ (Handy)
+eigentliche App läuft nur im eigenen Fenster und hat keinen Port, sie ist von außen nicht erreichbar. „Entfernen“ (PC) bzw. „Entkoppeln“ (Handy)
 löscht das Geräte-Geheimnis; bereits übertragene Songs bleiben auf beiden Geräten, bis du sie löschst.
 
 **Unterwegs abgleichen (Standard: aus):** Wer auch ohne gemeinsames Netz abgleichen will, schaltet es **auf beiden
-Seiten** ein: am PC unter Einstellungen › Handy beim jeweiligen Handy „Unterwegs“ (dabei wird die Einwilligung
+Seiten** ein: am PC unter Einstellungen › Handy und Discord beim jeweiligen Handy „Unterwegs“ (dabei wird die Einwilligung
 „Handy-Abgleich übers Internet“ für `shtunebridge.bs002.de` erfragt; am PC serverseitig erzwungen, getestet in
 `tests/test_phone_relay.py`), am Handy beim PC „Unterwegs abgleichen“ (mit Erklärung vorher). Ist das Handy dann
 nicht im Netz des PCs, legt es seine Abgleich-Anfrage in einer Ablage auf `shtunebridge.bs002.de` ab; der PC schaut
@@ -475,7 +479,7 @@ werden aus deinem privaten Schlüssel abgeleitet, der Server bekommt ihn nie). G
 zufällige Bereichs-Kennung, ein Prüfwert (Hash) des Schreib-Schlüssels, zwei unlesbare Blöcke (privat und
 öffentlich), eine Versionsnummer und das Datum (ohne Uhrzeit) der letzten Änderung. Keine IP-Adressen, keine
 Namen, keine Playlist-Namen. Bereiche, die ein Jahr lang nicht geändert wurden, löscht der Server automatisch.
-„Bereich löschen“ entfernt alles sofort; beide Schlüssel funktionieren danach nicht mehr.
+„Alles löschen“ (Teilen › Freunde, im Menü „Mehr“) entfernt alles sofort; beide Schlüssel funktionieren danach nicht mehr.
 
 **Wer was lesen kann:** nur wer einen Schlüssel hat – der Entwickler nicht. Wer deinen öffentlichen
 Schlüssel weitergibt, gibt auch deine öffentlichen Playlists weiter; nimm sie dann aus „öffentlich“ heraus
@@ -503,7 +507,7 @@ nutzen“ (Art. 6 Abs. 1 lit. a DSGVO), weil das Verzeichnis auf dem Server des 
   sichtbar.
 - **Texte:** Links, E-Mail-Adressen und Telefonnummern werden abgelehnt (gegen Spam und versehentlich
   veröffentlichte Kontaktdaten). Höchstens 500 Songs je Playlist und 20 Playlists je Installation.
-- **Löschen:** jederzeit einzeln oder alles unter Verzeichnis › „Meine Veröffentlichungen“ – sofort, für alle.
+- **Löschen:** jederzeit einzeln oder alles unter Teilen › Verzeichnis › „Meine Veröffentlichungen“ – sofort, für alle.
   Das geht auch nach Widerruf der Einwilligung. Ohne Aktualisierung löscht der Server eine Playlist nach
   12 Monaten automatisch.
 - **Melden (Art. 16 DSA):** Jede Playlist lässt sich mit Grund und optionaler Begründung melden. Gespeichert werden
@@ -524,7 +528,8 @@ Einrichtung der eigenen Entwickler-App. Die eingegebenen Zugangsdaten bleiben nu
 Beide Logins laufen **komplett auf deinem Rechner**: Du legst beim Dienst selbst eine App an (Google Cloud bzw.
 SoundCloud-Entwicklerbereich) und trägst deren Client-ID und Client-Secret ein. Angemeldet wird im Browser direkt
 beim Dienst (OAuth mit PKCE); SH-Tunebridge sieht dein Passwort nie. Die Rückleitung geht an
-`127.0.0.1` (diesen Rechner), das Token liegt in `…/tokens/youtube.json` bzw. `soundcloud.json` (nur für dich
+`127.0.0.1:8765` (diesen Rechner). Diesen Empfang öffnet die App **nur während einer Anmeldung** (auch bei Spotify und
+Last.fm) und schließt ihn danach wieder; sonst kommt sie ohne Port aus. Das Token liegt in `…/tokens/youtube.json` bzw. `soundcloud.json` (nur für dich
 lesbar). Berechtigung beim Verbinden: **nur Lesen** (YouTube: `youtube.readonly`). Erst wenn du zum ersten Mal
 zu YouTube **überträgst**, fragt SH-Tunebridge auf deinen Klick („Schreibrecht erteilen“) zusätzlich das Recht
 `youtube` an – Google zeigt dir das vorher an. Damit werden nur private Playlists angelegt, Songs hinzugefügt oder
@@ -545,7 +550,7 @@ bleiben im Arbeitsspeicher. An den Entwickler geht dabei nichts. Ausschalten und
 
 ## Datenverbrauch
 
-Die App zählt, wie viele Daten sie über das Internet lädt und sendet (Einstellungen › Datenverbrauch). Gezählt
+Die App zählt, wie viele Daten sie über das Internet lädt und sendet (Einstellungen › Sicherung und Speicher › Datenverbrauch). Gezählt
 wird nur auf deinem Rechner, gespeichert werden nur Tagessummen je Dienst (90 Tage). Nichts davon wird gesendet.
 
 ## Kaufen und KI-Musik-Hinweise
@@ -561,8 +566,8 @@ mit.
 
 ## Genre-Datenbank (eigene Einordnungen und Gemeinschaft)
 
-Unter **Genre-Datenbank** kannst du deine Playlists einordnen lassen und die Vorschläge bestätigen oder ändern;
-im Song-Detail legst du mit **„Genre festlegen“** ein Genre selbst fest.
+Unter **Meine Musik › Genres prüfen** kannst du deine Playlists einordnen lassen und die Vorschläge bestätigen oder ändern;
+bei jedem Song legst du mit **„Genre festlegen“** ein Genre selbst fest.
 
 - **Was ausgewertet wird – lokal:** das Ergebnis der App, der **Name deiner Playlist** (z. B. „Hardtekk 2024“ →
   Hardtekk; Stimmungswörter wie „Chill“ oder „Party“ zählen nicht) und – nur wenn du es ankreuzt – ein Urteil
@@ -574,13 +579,13 @@ im Song-Detail legst du mit **„Genre festlegen“** ein Genre selbst fest.
   die Herkunft deiner Einordnung – **nie der Playlist-Name, nie ganze Playlists, kein Konto**. Es gelten dieselben
   Regeln wie im nächsten Abschnitt (pseudonyme Kennung, verschlüsselt, höchstens 12 Monate, selbst löschbar).
   Nur Einordnungen, die nach deiner Einwilligung entstehen, werden automatisch gesendet.
-- **Genres deiner Bibliothek beitragen (nur mit Einwilligung, Einstellungen › Gemeinschaft):** für Songs, die die App
+- **Genres deiner Bibliothek beitragen (nur mit Einwilligung, Einstellungen › Datenschutz):** für Songs, die die App
   schon kennt, wird das Genre **neu und nur aus freien Quellen** abgeleitet – MusicBrainz-Tags (CC0) und
   Genre-Angaben im Titel – und nur gesendet, wenn es mit dem Ergebnis der App übereinstimmt. Gesendet werden je Song
   Datum, Künstler, Titel, ISRC, Genre, Subgenre, Sicherheit und die freie Quelle; höchstens 2000 Songs pro Abgleich
   (der Rest folgt beim nächsten Abgleich), ohne Gesamtgrenze. Hier zählen auch Songs, die schon vor der Einwilligung bekannt waren. Daten von Last.fm,
   Deezer, Apple & Co. fließen **nicht** ein.
-- **Abgleich manuell oder automatisch:** unter Einstellungen › Gemeinschaft wählst du, ob Beiträge und das Laden der
+- **Abgleich manuell oder automatisch:** unter Einstellungen › Datenschutz › Gemeinschafts-Genre-Datenbank wählst du, ob Beiträge und das Laden der
   Datenbank automatisch im Hintergrund (etwa alle 6 Stunden, Datenbank einmal am Tag) oder nur per Knopf passieren.
 - **Gemeinschafts-Datenbank:** Der Entwickler wertet die Beiträge auf seinem eigenen Rechner aus. Übernommen
   wird ein Genre erst, wenn **mehrere verschiedene Installationen** (mindestens drei) es übereinstimmend melden
@@ -599,8 +604,8 @@ im Song-Detail legst du mit **„Genre festlegen“** ein Genre selbst fest.
 
 Findet die App keinen Treffer oder kein Genre, legt sie (wenn erlaubt) einen Eintrag an: Datum, Pegel,
 Fehlermeldungen der Dienste, unsichere Treffer – und, falls erlaubt, was laut Player gerade lief. Das bleibt
-auf deinem Rechner, bis du das Senden erlaubst oder unter Einstellungen › Nicht erkannt selbst auf
-„An Entwickler senden“ klickst (mit Vorschau, was genau gesendet wird).
+auf deinem Rechner, bis du das Senden erlaubst oder unter Erkennen › Verlauf › „Nicht erkannt“ selbst auf
+„An den Entwickler senden“ klickst (mit Vorschau, was genau gesendet wird).
 
 - **Empfänger:** der Verantwortliche (oben), Server in Deutschland, ausschließlich
   `https://shtunebridge.bs002.de`. Keine Weitergabe an Dritte, kein Verkauf, keine Werbung.
@@ -616,8 +621,8 @@ auf deinem Rechner, bis du das Senden erlaubst oder unter Einstellungen › Nich
   Annahme-Software speichert keine IP-Adressen (nur kurz im Arbeitsspeicher gegen Missbrauch) und von
   Zeitpunkten nur den Tag.
 - **Dauer:** höchstens 12 Monate, dann automatisch gelöscht.
-- **Selbst löschen und Auskunft:** in der App „Alles von mir dort löschen“ (sofort, ohne Begründung) und
-  „Was liegt dort von mir?“.
+- **Selbst löschen und Auskunft:** in der App unter Einstellungen › Datenschutz › „Beim Entwickler gespeichert“:
+  „Nachsehen“ zeigt, was dort liegt, „Alles löschen“ entfernt es (sofort, ohne Begründung).
 
 ### Technik vor dem Server: Firewall und Proxy
 Die Verbindung läuft über eine Firewall (**pfSense**) und einen Reverse-Proxy (**Nginx Proxy Manager**),

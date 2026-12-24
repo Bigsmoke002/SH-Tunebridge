@@ -92,6 +92,17 @@ def test_api(monkeypatch):
     assert c.post("/api/community/sync").status_code == 403
 
 
+def test_open_settings_without_counting_the_library(monkeypatch):
+    """Die Zahl der offenen Songs liest die ganze Bibliothek (Sekunden) – die Seite holt sie erst danach"""
+    from fastapi.testclient import TestClient
+    from tunebridge.web.app import app
+    calls = []
+    monkeypatch.setattr(community, "_lib_pending", lambda: calls.append(1) or 7)
+    c = TestClient(app)
+    assert c.get("/api/community?pending=0").json()["lib_pending"] is None and not calls
+    assert c.get("/api/community").json()["lib_pending"] == 7 and calls == [1]
+
+
 # ------------------------------------------------------------------ Alles einlesen
 def test_parse():
     assert scanall.parse("spotify,friend-x,tidal|liked,followed,bogus") == (["spotify", "tidal"], {"liked", "followed"})

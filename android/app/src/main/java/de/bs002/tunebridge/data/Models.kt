@@ -26,10 +26,22 @@ data class Track(
     val key: String get() = isrc ?: "${norm(artist)}|${norm(title)}"
 
     companion object {
-        fun norm(s: String): String = s.lowercase()
-            .replace(Regex("""\s*[(\[].*?[)\]]"""), "")
-            .replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+        // Wie matching.py am Desktop: nur Rauschen und „feat. …“ weg. Angaben wie „(X Remix)“ gehören zum Song – sonst
+        // gälten alle Remixe eines Titels als derselbe Song (Hinzufügen verweigert, Entfernen löscht alle).
+        private val NOISE = Regex("""[(\[](official\s*(music\s*)?(video|audio|visuali[sz]er)|lyrics?\s*video|out\s*now|free\s*(download|dl)|hd|hq|4k|premiere|clip officiel)[)\]]""", RegexOption.IGNORE_CASE)
+        private val FEAT = Regex("""[(\[]?\s*\b(feat\.?|ft\.?|featuring)\s+[^)\]\-]+[)\]]?""", RegexOption.IGNORE_CASE)
+        private val OTHER = Regex("""[^\p{L}\p{M}\p{N}]+""")
+
+        /** Nie leer, solange etwas dasteht („???“, „🔥“). */
+        fun norm(s: String): String = s.replace(NOISE, " ").replace(FEAT, " ").lowercase().replace(OTHER, " ").trim()
+            .ifEmpty { s.lowercase().trim() }
     }
+}
+
+/** Eindeutige Kennungen für Listen: LazyColumn stürzt ab, wenn zwei Zeilen dieselbe haben (Song doppelt in der Playlist). */
+fun List<Track>.rowKeys(): List<String> {
+    val seen = HashMap<String, Int>()
+    return map { t -> t.key.let { k -> val n = seen.merge(k, 1, Int::plus)!!; if (n == 1) k else "$k#$n" } }
 }
 
 /** Ein Eintrag im Verlauf. ts in Sekunden (wie am Desktop). */

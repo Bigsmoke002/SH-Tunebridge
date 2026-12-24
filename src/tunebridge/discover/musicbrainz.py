@@ -96,6 +96,15 @@ def find_artist(name: str) -> str | None:
     return hits[0]["id"] if len(hits) == 1 else None                # Namensvettern: lieber nichts als den falschen
 
 
+def _life(a: dict) -> str | None:
+    """Zeitraum als kurzer Text: „geboren 1989“, bei Gruppen „seit 1996“, sonst „1946 – 1991“."""
+    span = a.get("life-span") or {}
+    begin, end = (str(span.get(k) or "")[:4] for k in ("begin", "end"))
+    if not begin.isdigit():
+        return None
+    return f"{begin} – {end}" if end.isdigit() else f"geboren {begin}" if a.get("type") == "Person" else f"seit {begin}"
+
+
 def artist_page(aid: str) -> dict:
     aid = _uuid(aid)
 
@@ -107,7 +116,7 @@ def artist_page(aid: str) -> dict:
         owner = {"id": aid, "name": a.get("name")}
         tags = [g["name"] for g in sorted(a.get("genres") or [], key=lambda g: -(g.get("count") or 0)) if g.get("name")][:8]
         return {"artist": {**(artist(a) or {}), "tags": tags,
-                           "life": " – ".join(x for x in ((a.get("life-span") or {}).get("begin"), (a.get("life-span") or {}).get("end")) if x) or None},
+                           "life": _life(a)},
                 "top": [], "albums": [x for x in (album(rg, owner) for rg in rgs) if x], "related": []}
     return c.cached(f"mb:a:{aid}", load)
 

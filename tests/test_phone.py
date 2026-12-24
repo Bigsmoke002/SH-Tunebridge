@@ -332,9 +332,11 @@ def test_shazams_from_phone_become_sortable_playlists_next_to_csv():
     _sync(dev, secret, deleted=["android-shz-1", "android-shz-3"])
     _, tracks = dataexport.load("shazam", "h0")
     assert [t.title for t in tracks] == ["Alt"]
-    dataexport.save("shazam", {"playlists": [{"name": "Meine Shazams", "tracks": [Track(title="CSV neu", artists=["Y"])]}],
-                               "liked": []}, "neu.csv")                          # neue CSV: Handy-Liste bleibt
+    got = dataexport.save("shazam", {"playlists": [{"name": "Meine Shazams", "tracks": [Track(title="CSV neu", artists=["Y"])]}],
+                                     "liked": []}, "neu.csv")                    # neue CSV: Handy-Liste bleibt
     assert "Shazams vom Handy" in [p["name"] for p in dataexport.playlists("shazam")]
+    assert (got["songs"], got["playlists"]) == (1, 1)                             # Meldung nennt nur diese Datei …
+    assert dataexport.info("shazam")["songs"] == 2                                # … und die Übersicht jeden Song einmal
 
 
 def test_similar_for_phone_is_encrypted_and_replay_safe(monkeypatch):

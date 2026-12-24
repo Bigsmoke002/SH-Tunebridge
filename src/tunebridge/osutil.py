@@ -10,6 +10,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 LINUX = sys.platform.startswith("linux")
@@ -125,7 +127,8 @@ def physical_cores() -> int:
 
 def die_with_parent() -> None:
     """Kindprozess (LLM-Server) beendet sich mit der App – nur Linux kann das direkt.
-    Windows/macOS: die App beendet den Server beim Schließen selbst (llm.stop via atexit)."""
+    Windows/macOS: die App beendet den Server beim Schließen selbst (llm.stop via atexit).
+    Nur zusammen mit popen_with_app benutzen – das Signal hängt am startenden Thread."""
     if LINUX:
         import ctypes
         import signal
@@ -133,6 +136,22 @@ def die_with_parent() -> None:
             ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
         except OSError:
             pass
+
+
+_starter: ThreadPoolExecutor | None = None
+_starter_lock = threading.Lock()
+
+
+def popen_with_app(cmd: list[str], **kw) -> subprocess.Popen:
+    """Hilfsprogramm starten, das so lange lebt wie die App (zusammen mit die_with_parent als preexec_fn).
+    Linux schickt das „Eltern beendet“-Signal schon, wenn der startende *Thread* endet, nicht erst der Prozess –
+    aus einem kurzlebigen Hintergrund-Thread gestartet wäre das Programm sofort wieder weg. Deshalb startet
+    immer derselbe Thread, der bis zum Ende der App lebt."""
+    global _starter
+    with _starter_lock:
+        if _starter is None:
+            _starter = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hilfsprogramm-start")
+    return _starter.submit(subprocess.Popen, cmd, **kw).result()
 
 
 def popen_flags() -> dict:

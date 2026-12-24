@@ -1,4 +1,4 @@
-"""Login-Fenster je Dienst (nur in der Desktop-App) – liest nach dem Login die Keys ab."""
+"""Anmeldefenster je Dienst (nur in der Desktop-App) – liest nach dem Login die Keys ab."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def _desktop_available() -> bool:
 
 
 BANNER_JS = r"""
-((msg, back, state) => {
+((msg, state) => {
   let b = document.getElementById("__tb_banner");
   if (!b) {
     b = document.createElement("div"); b.id = "__tb_banner";
@@ -49,23 +49,40 @@ BANNER_JS = r"""
       "padding:10px 16px;background:#12151a;color:#e4e6ea;font:500 13.5px/1.4 Inter,system-ui,sans-serif;" +
       "border-bottom:1px solid #6cc8a8;box-shadow:0 4px 18px rgba(0,0,0,.35)";
     b.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#6cc8a8;flex:none"></span>' +
-      '<b style="font-weight:650">SH-Tunebridge</b><span id="__tb_msg" style="color:#a2a8b2"></span>' +
-      '<a id="__tb_back" style="margin-left:auto;color:#0d1a15;background:#6cc8a8;padding:6px 12px;border-radius:7px;' +
-      'text-decoration:none;font-weight:600;cursor:pointer">Zurück zu SH-Tunebridge</a>';
+      '<b style="font-weight:650">SH-Tunebridge</b><span id="__tb_msg" style="color:#a2a8b2"></span>';
     (document.body || document.documentElement).appendChild(b);
     document.documentElement.style.scrollPaddingTop = "52px";
     if (document.body) document.body.style.marginTop = "48px";
   }
   b.querySelector("#__tb_msg").textContent = msg;
-  b.querySelector("#__tb_back").href = back;
-  b.style.borderBottomColor = state === "saved" ? "#6cc8a8" : state === "error" ? "#e2786e" : "#6cc8a8";
+  b.style.borderBottomColor = state === "error" ? "#e2786e" : "#6cc8a8";
   return true;
 })
 """
 
 
+def _login_window(title: str, url: str):
+    """Eigenes Fenster für die Seite des Dienstes – die App bleibt daneben offen.
+
+    Unter Linux ohne gespeicherte Anmeldung (Qt verträgt keine zwei Fenster mit demselben Speicherordner): Nach dem
+    Schließen ist dort alles weg, auch Cookies."""
+    import webview
+    from . import osutil
+    state = webview._state
+    before = state["private_mode"]
+    if osutil.LINUX:
+        state["private_mode"] = True
+    try:
+        win = webview.create_window(title, url, width=1080, height=820, min_size=(720, 560), background_color="#ffffff",
+                                    text_select=True)
+        win.events.before_show.wait(10)
+    finally:
+        state["private_mode"] = before
+    return win
+
+
 def start(svc_id: str) -> str:
-    """-> 'window' (Login im App-Fenster) oder 'browser' (Systembrowser + Zwischenablage)."""
+    """-> 'window' (Login in eigenem Fenster) oder 'browser' (Systembrowser + Zwischenablage)."""
     svc = keys.SERVICES[svc_id]
     if not _desktop_available():
         webbrowser.open(svc.start_url)
@@ -73,50 +90,61 @@ def start(svc_id: str) -> str:
              values={}, started=time.time())
         return "browser"
 
-    import webview
-    win = webview.windows[0]
-    app_url = (win.get_current_url() or "http://127.0.0.1:8765/").split("#")[0]
-    back = app_url + "#/settings"
+    stop(svc_id)
+    win = _login_window(f"{svc.name} – anmelden", svc.start_url)
+    closed = threading.Event()
+    win.events.closed += closed.set
     with _lock:
-        _sessions[svc_id] = {"state": "waiting", "message": "Logge dich ein …", "values": {}, "started": time.time(),
-                             "token": time.time()}
+        _sessions[svc_id] = {"state": "waiting", "message": "Logge dich im neuen Fenster ein …", "values": {},
+                             "started": time.time(), "token": time.time()}
         token = _sessions[svc_id]["token"]
-    win.load_url(svc.start_url)
-    threading.Thread(target=_watch, args=(svc_id, win, app_url, back, token), daemon=True).start()
+        _windows[svc_id] = win
+    threading.Thread(target=_watch, args=(svc_id, win, closed, token), daemon=True).start()
     return "window"
+
+
+_windows: dict = {}
+
+
+def stop(svc_id: str) -> None:
+    """Offenes Anmeldefenster schließen (Abbruch in der App oder neuer Anlauf)."""
+    with _lock:
+        win = _windows.pop(svc_id, None)
+        if win is not None and svc_id in _sessions:
+            _sessions[svc_id]["token"] = None
+    if win is not None:
+        try:
+            win.destroy()
+        except Exception:  # noqa: BLE001 – schon zu
+            pass
 
 
 def _still_current(svc_id: str, token: float) -> bool:
     return (_sessions.get(svc_id) or {}).get("token") == token
 
 
-def _watch(svc_id: str, win, app_url: str, back: str, token: float) -> None:
+def _watch(svc_id: str, win, closed: threading.Event, token: float) -> None:
     svc = keys.SERVICES[svc_id]
     values: dict[str, str] = {}
     rejected: set[str] = set()
     prefilled_url = None
     t0 = time.time()
-    left_app = False
 
     def banner(msg: str, state: str = "") -> None:
         try:
-            win.evaluate_js(BANNER_JS + "(" + json.dumps(msg) + "," + json.dumps(back) + "," + json.dumps(state) + ")")
+            win.evaluate_js(BANNER_JS + "(" + json.dumps(msg) + "," + json.dumps(state) + ")")
         except Exception:
             pass
 
     while time.time() - t0 < TIMEOUT and _still_current(svc_id, token):
-        time.sleep(1.2)
+        if closed.wait(1.2):
+            if _still_current(svc_id, token):
+                _set(svc_id, state="closed", message="Fenster geschlossen – kein Key übernommen.")
+            return
         try:
             url = win.get_current_url() or ""
         except Exception:
             continue
-        if url.startswith(app_url):
-            if left_app:   # Nutzer ist zurück in tunebridge, ohne dass ein Key gefunden wurde
-                if (_sessions.get(svc_id) or {}).get("state") not in ("saved",):
-                    _set(svc_id, state="closed", message="Abgebrochen – kein Key übernommen.")
-                return
-            continue
-        left_app = True
         state = (_sessions.get(svc_id) or {}).get("state")
         banner(f"{svc.name} verbinden – {(_sessions.get(svc_id) or {}).get('message') or svc.pages_hint}", state)
         try:
@@ -151,15 +179,18 @@ def _watch(svc_id: str, win, app_url: str, back: str, token: float) -> None:
         keys.save(svc_id, values)
         _set(svc_id, state="saved", message=msg if ok else "Gespeichert (konnte nicht geprüft werden)",
              finished=time.time())
-        banner(f"{svc.name} verbunden ✓ – zurück zu SH-Tunebridge …", "saved")
-        time.sleep(1.5)
+        banner(f"{svc.name} verbunden ✓ – dieses Fenster schließt sich gleich.", "saved")
+        closed.wait(1.5)
+        with _lock:
+            _windows.pop(svc_id, None)
         try:
-            win.load_url(back)
-        except Exception:
+            win.destroy()
+        except Exception:  # noqa: BLE001 – schon zu
             pass
         return
     if _still_current(svc_id, token) and (_sessions.get(svc_id) or {}).get("state") != "saved":
         _set(svc_id, state="closed", message="Zeit abgelaufen – kein Key übernommen.")
+        stop(svc_id)
 
 
 def clipboard(svc_id: str) -> dict:

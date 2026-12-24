@@ -29,19 +29,63 @@ _FEAT = re.compile(r"[\(\[]?\s*\b(feat\.?|ft\.?|featuring)\s+[^\)\]\-]+[\)\]]?",
 _VERSION = re.compile(r"\b(remix|vip|edit|bootleg|flip|rework|dub|refix|remaster(ed)?|live|acoustic|extended|radio)\b", re.I)
 
 
-_PUNCT = re.compile(r"[^\w\s]")
+_PUNCT = re.compile(r"[^\w\s\u0080-\U0010ffff]")     # nur ASCII-Satzzeichen – alles andere hat fold() schon geprüft
 _SPACE = re.compile(r"\s+")
+
+
+@functools.lru_cache(maxsize=8192)
+def _foreign(c: str) -> bool:
+    """Gehört das (Nicht-ASCII-)Zeichen zu einer anderen Schrift als der lateinischen? (Буква, 漢字, かな, 한글, ไทย …)
+    Akzente, Emojis, Satzzeichen und lateinische Sonderbuchstaben (ß, ø, æ) zählen nicht."""
+    cat, name = unicodedata.category(c), unicodedata.name(c, "")
+    if cat[0] in "LN":
+        return not name.startswith(("LATIN ", "MODIFIER LETTER "))
+    # Vokal-/Tonzeichen (Hindi, Thai, Arabisch …) und die japanischen Dakuten (か -> が) gehören zum Wort
+    return cat in ("Mn", "Mc") and (c in "\u3099\u309a" or not name.startswith(("COMBINING ", "VARIATION SELECTOR")))
+
+
+def fold(text: str) -> str:
+    """Schreibweise vereinheitlichen: Akzente weg (é -> e), Vollbreite/Zierschrift -> normale Buchstaben.
+    Andere Schriften bleiben erhalten. Rein lateinische Texte ergeben immer reines ASCII – dieses Ergebnis steckt in
+    gespeicherten Song-Kennungen und in der Gemeinschafts-Datenbank, also nur zusammen mit einer Umstellung ändern."""
+    text = unicodedata.normalize("NFKD", text)
+    if not any(c > "\x7f" and _foreign(c) for c in text):
+        return text.encode("ascii", "ignore").decode()
+    out = []
+    for c in text:
+        if c <= "\x7f" or _foreign(c):
+            out.append(c)
+        elif unicodedata.category(c)[0] in "PSZ":     # 「」・、 trennen Wörter
+            out.append(" ")
+    return unicodedata.normalize("NFC", "".join(out))
+
+
+def _clean(text: str) -> str:
+    text = _NOISE.sub(" ", text)
+    text = _FEAT.sub(" ", text)
+    text = text.replace("&", " and ")
+    text = _PUNCT.sub(" ", text.casefold())
+    return _SPACE.sub(" ", text).strip()
 
 
 @functools.lru_cache(maxsize=65536)
 def normalize(text: str) -> str:
     # Wird sehr oft mit denselben Titeln/Künstlern aufgerufen (Statistik, Doppelte, Gemeinschaft) → Ergebnis merken
-    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    text = _NOISE.sub(" ", text)
-    text = _FEAT.sub(" ", text)
-    text = text.replace("&", " and ")
-    text = _PUNCT.sub(" ", text.lower())
-    return _SPACE.sub(" ", text).strip()
+    return _clean(fold(text))
+
+
+@functools.lru_cache(maxsize=16384)
+def normalize_ascii(text: str) -> str:
+    """Wie normalize, aber nur lateinische Buchstaben – für Genre-Begriffe (Katalog und Tags sind englisch;
+    „ロック“ oder „русский“ soll nicht als neues Genre gelernt werden)."""
+    return _clean(unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode())
+
+
+@functools.lru_cache(maxsize=65536)
+def name_key(text: str) -> str:
+    """Künstler/Titel als Teil einer Song-Kennung: wie normalize, aber nie leer, solange etwas dasteht
+    („!!!“, „???“, „🔥“) – sonst bekämen lauter verschiedene Songs dieselbe Kennung."""
+    return normalize(text) or _SPACE.sub(" ", unicodedata.normalize("NFKC", text).casefold()).strip()
 
 
 def version_tags(title: str) -> set[str]:
@@ -76,16 +120,20 @@ class Match:
     reason: str
 
 
+def _both(t: Track) -> str:
+    """„Künstler Titel“ zum Vergleichen. Titel nur aus Zeichen („???“) ausdrücklich dazu – sonst bliebe nur der
+    Künstler übrig, und der passt zu jedem seiner Songs."""
+    return normalize(f"{t.artist} {t.title}") if normalize(t.title) else f"{name_key(t.artist)} {name_key(t.title)}"
+
+
 def score(src: Track, cand: Track) -> Match:
     if src.isrc and cand.isrc and src.isrc.upper() == cand.isrc.upper():
         return Match(cand, 100.0, "isrc")
 
-    t = fuzz.token_set_ratio(normalize(src.title), normalize(cand.title))
-    a = fuzz.token_set_ratio(normalize(src.artist), normalize(cand.artist))
+    t = fuzz.token_set_ratio(name_key(src.title), name_key(cand.title))
+    a = fuzz.token_set_ratio(name_key(src.artist), name_key(cand.artist))
     # YouTube: Künstler steht oft nur im Titel ("Artist - Song")
-    combined = fuzz.token_set_ratio(
-        normalize(f"{src.artist} {src.title}"), normalize(f"{cand.artist} {cand.title}")
-    )
+    combined = fuzz.token_set_ratio(_both(src), _both(cand))
     s = max(0.55 * t + 0.45 * a, combined * 0.95)
 
     # Remix vs. Original nicht verwechseln: harte Versionen (Remix, Flip, Bootleg, Cover, Live …) sind eigene Songs

@@ -10,7 +10,9 @@ eine Stunde im Arbeitsspeicher, Suchbegriffe werden nirgends gespeichert.
 from __future__ import annotations
 
 import json
-from concurrent.futures import ThreadPoolExecutor, wait
+import threading
+import time
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 from .. import config, store
 from . import _common, apple, deezer, discogs, lastfm, musicbrainz
@@ -25,11 +27,16 @@ CHARTS = ("deezer", "apple", "lastfm")
 KINDS = ("track", "artist", "album")
 _KEY = "discover_sources"
 TIMEOUT = 15
+QUICK = 0.9                                          # „quick“: so lange darf der Rest nach dem ersten Treffer noch brauchen
 _RAM = _common._RAM                                   # für Tests
 
 
 class NoSource(ValueError):
     pass
+
+
+class Later(Exception):
+    """Diese Quelle antwortet noch – ihr Ergebnis kommt mit der nächsten Anfrage."""
 
 
 # ------------------------------------------------------------------ Quellen ein/aus
@@ -90,13 +97,43 @@ def _check(src: str) -> None:
 
 
 # ------------------------------------------------------------------ gleichzeitig fragen
-def _parallel(jobs: dict) -> tuple[dict, dict]:
-    """{name: fn} gleichzeitig ausführen -> (Ergebnisse, Fehler). Langsame Quellen fehlen nach TIMEOUT einfach."""
+_LIVE: dict[tuple, Future] = {}                       # laufende Anfragen: dieselbe Frage geht nicht zweimal gleichzeitig raus
+_LIVE_LOCK = threading.Lock()
+
+
+def _filled(v) -> bool:
+    return any(v.values()) if isinstance(v, dict) else bool(v)
+
+
+def _parallel(jobs: dict, what: str = "", quick: bool = False, have: bool = False) -> tuple[dict, dict]:
+    """{name: fn} gleichzeitig ausführen -> (Ergebnisse, Fehler). Langsame Quellen fehlen nach TIMEOUT einfach.
+    quick: nur bis kurz nach dem ersten Treffer warten (have = es ist schon etwas da). Der Rest läuft weiter und steht
+    als Later bei den Fehlern; wer dasselbe (what) noch einmal fragt, wartet auf die laufende Anfrage."""
     if not jobs:
         return {}, {}
     ex = ThreadPoolExecutor(max_workers=len(jobs))
-    futs = {ex.submit(fn): name for name, fn in jobs.items()}
-    done, pending = wait(futs, timeout=TIMEOUT)
+    futs = {}
+    for name, fn in jobs.items():
+        k = (what, name)
+        with _LIVE_LOCK:
+            f = _LIVE.get(k) if what else None
+            if f is None:
+                f = ex.submit(fn)
+                if what:
+                    _LIVE[k] = f
+        f.add_done_callback(lambda f, k=k: _LIVE.pop(k, None) if _LIVE.get(k) is f else None)
+        futs[f] = name
+    end = time.monotonic() + TIMEOUT
+    done, pending, late = set(), set(futs), False
+    while quick and pending and not have and time.monotonic() < end:
+        got, pending = wait(pending, timeout=end - time.monotonic(), return_when=FIRST_COMPLETED)
+        done |= got
+        have = any(not f.exception() and _filled(f.result()) for f in got)
+    if pending and time.monotonic() < end:
+        rest = end - time.monotonic()
+        got, pending = wait(pending, timeout=min(QUICK, rest) if quick else rest)
+        done |= got
+        late = quick and time.monotonic() < end
     ex.shutdown(wait=False, cancel_futures=True)
     ok, bad = {}, {}
     for f in done:
@@ -105,7 +142,9 @@ def _parallel(jobs: dict) -> tuple[dict, dict]:
         except Exception as e:  # noqa: BLE001
             bad[futs[f]] = e
     for f in pending:
-        bad[futs[f]] = TimeoutError(f"{NAMES.get(futs[f], futs[f])} antwortet zu langsam")
+        bad[futs[f]] = Later() if late else TimeoutError(f"{NAMES.get(futs[f], futs[f])} antwortet zu langsam")
+        if not late:
+            _LIVE.pop((what, futs[f]), None)            # hängt: beim nächsten Mal neu fragen
     return ok, bad
 
 
@@ -121,7 +160,11 @@ def _raise_if_all_failed(ok: dict, bad: dict) -> None:
 
 
 def _failed(bad: dict) -> dict:
-    return {k: str(e) or type(e).__name__ for k, e in bad.items()}
+    return {k: str(e) or type(e).__name__ for k, e in bad.items() if not isinstance(e, Later)}
+
+
+def _later(bad: dict) -> list[str]:
+    return [k for k in SOURCES if isinstance(bad.get(k), Later)]
 
 
 # ------------------------------------------------------------------ zusammenführen
@@ -192,7 +235,8 @@ def merge_albums(lists: list[list]) -> list:
 
 
 # ------------------------------------------------------------------ Abfragen
-def search(q: str, kind: str = "track", limit: int = 40) -> dict:
+def search(q: str, kind: str = "track", limit: int = 40, quick: bool = False) -> dict:
+    """quick: nicht auf langsame Quellen warten; welche noch antworten, steht in „pending“."""
     q = clean_q(q)
     if kind not in KINDS:
         raise ValueError("Unbekannte Suchart")
@@ -200,26 +244,27 @@ def search(q: str, kind: str = "track", limit: int = 40) -> dict:
         return {"q": "", "kind": kind, "items": [], "sources": []}
     srcs = _need_active()
     limit = max(1, min(int(limit), 50))
-    ok, bad = _parallel({s: (lambda s=s: MODS[s].search(q, kind, limit)) for s in srcs})
+    ok, bad = _parallel({s: (lambda s=s: MODS[s].search(q, kind, limit)) for s in srcs}, f"{kind}:{limit}:{q.lower()}", quick)
     _raise_if_all_failed(ok, bad)
     lists = [ok[s] for s in SOURCES if s in ok]
     items = {"track": merge_tracks, "artist": merge_artists, "album": merge_albums}[kind](lists)
-    return {"q": q, "kind": kind, "items": items[:80], "sources": [s for s in SOURCES if s in ok], "failed": _failed(bad)}
+    return {"q": q, "kind": kind, "items": items[:80], "sources": [s for s in SOURCES if s in ok], "failed": _failed(bad),
+            "pending": _later(bad)}
 
 
-def search_all(q: str) -> dict:
-    """Kurzübersicht für die Suchleiste: die besten Songs, Künstler und Alben aller Quellen auf einmal."""
+def search_all(q: str, quick: bool = False) -> dict:
+    """Kurzübersicht für die Suchleiste: die besten Songs, Künstler und Alben aller Quellen auf einmal (quick: siehe search)."""
     q = clean_q(q)
     if not q:
         return {"q": "", "tracks": [], "artists": [], "albums": [], "sources": [], "failed": {}}
     srcs = _need_active()
-    ok, bad = _parallel({s: (lambda s=s: MODS[s].search_all(q)) for s in srcs})
+    ok, bad = _parallel({s: (lambda s=s: MODS[s].search_all(q)) for s in srcs}, f"all:{q.lower()}", quick)
     _raise_if_all_failed(ok, bad)
     got = [ok[s] for s in SOURCES if s in ok]
     return {"q": q, "tracks": merge_tracks([g["tracks"] for g in got])[:40],
             "artists": merge_artists([g["artists"] for g in got])[:16],
             "albums": merge_albums([g["albums"] for g in got])[:24],
-            "sources": [s for s in SOURCES if s in ok], "failed": _failed(bad)}
+            "sources": [s for s in SOURCES if s in ok], "failed": _failed(bad), "pending": _later(bad)}
 
 
 def _bucket(albums: list) -> tuple[list, list]:
@@ -228,7 +273,7 @@ def _bucket(albums: list) -> tuple[list, list]:
     return [x for x in albums if x.get("type") not in small], [x for x in albums if x.get("type") in small]
 
 
-def artist_page(ref, also=None) -> dict:
+def artist_page(ref, also=None, quick: bool = False) -> dict:
     """Künstlerseite: Grundlage aus der angetippten Quelle, dazu die anderen eingeschalteten Quellen – über
     mitgeschickte Kennungen ([also]) oder den exakt gleichen Namen (bei Namensvettern lieber gar nicht)."""
     src, ident = parse(ref)
@@ -253,7 +298,8 @@ def artist_page(ref, also=None) -> dict:
             return None
         return i, page
 
-    ok, bad = _parallel({s: (lambda s=s: other(s)) for s in active() if s != src})
+    ok, bad = _parallel({s: (lambda s=s: other(s)) for s in active() if s != src},
+                        f"artist:{src}:{ident}:{','.join(sorted(map(str, also or [])))}", quick, have=True)
     pages = {src: base}
     for s, v in ok.items():
         if v:
@@ -279,7 +325,7 @@ def artist_page(ref, also=None) -> dict:
                        "picture_big": art.get("picture_big") or art.get("picture")},
             "top": top, "albums": albums, "singles": singles,
             "related": merge_artists([pages[s]["related"] for s in ("deezer", "lastfm") if s in pages])[:24],
-            "sources": order, "failed": _failed(bad)}
+            "sources": order, "failed": _failed(bad), "pending": _later(bad)}
 
 
 def album_page(ref) -> dict:

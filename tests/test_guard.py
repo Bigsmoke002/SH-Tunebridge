@@ -65,16 +65,24 @@ def test_open_host_only_skips_host_check(monkeypatch):
     assert guard.check("POST", {"host": "192.168.1.5:8765", "origin": "https://evil.example"}) == "fremde Herkunft"
 
 
-def test_middleware_http_and_ws(strict):
+def test_inproc_calls_from_own_window(strict):
+    """Aufrufe aus dem eigenen Programm: Host zählt nicht, fremde Rahmen im Fenster werden trotzdem abgewiesen."""
+    own = {"host": "tunebridge.localhost"}
+    assert guard.check("GET", own) == "fremder Host"                              # über einen Server: nein
+    assert guard.check("GET", own, inproc=True) is None
+    assert guard.check("POST", {**own, "origin": "http://tunebridge.localhost", "sec-fetch-site": "same-origin"}, inproc=True) is None
+    assert guard.check("POST", {**own, "origin": "https://www.youtube-nocookie.com"}, inproc=True) == "fremde Herkunft"
+    assert guard.check("GET", {**own, "sec-fetch-site": "cross-site", "sec-fetch-mode": "cors"}, inproc=True) is not None
+
+
+def test_middleware_http(strict):
     from tunebridge.web.app import app
     c = TestClient(app, base_url="http://127.0.0.1:8765")
     assert c.get("/api/playlists").status_code == 200
     r = c.get("/api/playlists", headers={"origin": "https://evil.example"})
     assert r.status_code == 403 and "fremde Herkunft" in r.json()["detail"]
     assert TestClient(app).get("/api/playlists").status_code == 403          # Host „testserver“
-    with pytest.raises(Exception):
-        with c.websocket_connect("/ws/level", headers={"origin": "https://evil.example"}):
-            pass
+    assert c.post("/api/live", json={"kind": "level"}, headers={"origin": "https://evil.example"}).status_code == 403
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Dateirechte nur unter Linux/macOS")

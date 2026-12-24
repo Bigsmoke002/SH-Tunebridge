@@ -2,7 +2,8 @@
 
 Der Nutzer legt beim Dienst selbst eine App an und trägt deren Client-ID (und – wo der Dienst es verlangt –
 das Client-Secret) in SH-Tunebridge ein. Angemeldet wird im Browser beim Dienst; SH-Tunebridge sieht das
-Passwort nie. Die Rückleitung landet auf diesem Rechner (http://127.0.0.1:8765/api/oauth/<dienst>/callback).
+Passwort nie. Die Rückleitung landet auf diesem Rechner (http://127.0.0.1:8765/api/oauth/<dienst>/callback); die App
+öffnet diese Adresse nur, solange die Anmeldung läuft (loopback.py).
 Token liegen in <Daten>/tokens/<dienst>.json (nur für dich lesbar). Kein Server dazwischen.
 """
 
@@ -18,7 +19,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from .. import config
+from .. import config, loopback
 from ..models import Playlist, Track
 from .base import Provider
 
@@ -53,8 +54,7 @@ class OAuthProvider(Provider):
     # ------------------------------------------------------------ Einstellungen
     @classmethod
     def redirect(cls) -> str:
-        port = os.environ.get("TUNEBRIDGE_PORT") or "8765"
-        return f"http://127.0.0.1:{port}/api/oauth/{cls.name}/callback"
+        return f"http://127.0.0.1:{loopback.port()}/api/oauth/{cls.name}/callback"
 
     def _path(self):
         return config.DATA / "tokens" / f"{self.name}.json"
@@ -104,6 +104,10 @@ class OAuthProvider(Provider):
             "client_id": self.client_id(), "response_type": "code", "redirect_uri": self.redirect(),
             **({"scope": scope} if scope else {}), "code_challenge_method": "S256",
             "code_challenge": challenge, "state": state, **self.EXTRA_AUTH})
+        try:
+            loopback.expect(f"/api/oauth/{self.name}/callback")
+        except loopback.PortBusy as e:
+            raise OAuthError(str(e)) from e
         self._login = {"state": "waiting", "url": url, "verifier": verifier, "csrf": state,
                        "expires": time.time() + 600}
         return {"state": "waiting", "url": url}

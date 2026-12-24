@@ -118,7 +118,7 @@ bei Verletzung von Leben, Körper oder Gesundheit sowie nach dem Produkthaftungs
 (verbindlich: [LICENSE](LICENSE), Abschnitt 6). Lege vor dem Übertragen eine Sicherung an.
 
 ## Installation mit uv (Alternative, z. B. für Entwickler)
-Voraussetzungen: `uv`, `parecord`/`pactl` (libpulse bzw. pulseaudio-utils), ein Browser.
+Voraussetzungen: `uv`, `parecord`/`pactl` (libpulse bzw. pulseaudio-utils), ein Browser für die Anmeldung bei Diensten.
 ```fish
 ./scripts/install.sh              # aus dem Projektordner
 ./scripts/install.sh <git-url>    # oder direkt aus dem Repo
@@ -128,13 +128,30 @@ Daten: `TUNEBRIDGE_DATA` in der config, sonst `~/.local/share/tunebridge`.
 
 ## Starten
 ```fish
-tunebridge app       # eigenes Desktop-Fenster (Startmenü: „SH-Tunebridge“)
-tunebridge ui        # dasselbe im Browser
+tunebridge app       # die App im eigenen Fenster (Startmenü: „SH-Tunebridge“)
 tunebridge listen    # schnell im Terminal
 ```
-Bereiche (Seitenleiste): **Erkennen · Verlauf · Statistik · Playlists · Dienste · Neu für dich · Link einfügen ·
-Entdecken · Mix erstellen · Teilen · Verzeichnis · Genre-Datenbank · Set-Planer · Doppelte Songs · Aufteilen · Übertragen ·
-Einstellungen**. Darunter deine eigenen Playlists (sortierbar über ⇅).
+SH-Tunebridge ist ein eigenständiges Programm: Die Oberfläche läuft im eigenen Fenster, **ohne lokalen Webserver und
+ohne offenen Port**. Ausnahmen, jeweils nur solange nötig:
+
+- **Anmeldung** bei Spotify, YouTube, SoundCloud oder Last.fm: Diese Dienste schicken dich nach dem Login an
+  `127.0.0.1:8765` zurück. Die App nimmt genau diese eine Antwort an und schließt den Empfang danach wieder.
+- **Handy koppeln** (nur wenn du es einschaltest): Der PC nimmt Anfragen gekoppelter Handys auf Port 8766 an.
+- **KI auf diesem PC** (nur wenn eingeschaltet): Das Modell läuft als eigenes Programm auf `127.0.0.1:8766`.
+
+Alles liegt links in der Seitenleiste, Unterseiten klappen darunter auf:
+
+| Bereich | Seiten |
+|---|---|
+| **Erkennen** | Jetzt erkennen, Verlauf (samt „Nicht erkannt“), Mix-Tracklists |
+| **Meine Musik** | Playlists (samt Sortieren, Aufteilen, Set-Planer), Neu für dich, Doppelte Songs, Genres prüfen, Statistik |
+| **Entdecken** | Stöbern, Ähnliche Songs, Mix erstellen |
+| **Dienste** | Konten, Link oder Datei, Übertragen |
+| **Teilen** | Freunde, Verzeichnis |
+| **Einstellungen** | Allgemein, Erkennung und Genres, Handy und Discord, Sicherung und Speicher, Datenschutz, Für Profis |
+
+Darunter stehen deine eigenen Playlists (sortierbar über ⇅). Wo etwas aus älteren Versionen jetzt liegt, zeigt
+*Einstellungen → Allgemein → Dieser PC → Wo ist was?*; die Suche findet auch die alten Namen.
 
 Tastatur:
 
@@ -143,17 +160,17 @@ Tastatur:
 | `Strg+K` | alles durchsuchen (Seiten, Einstellungen, Playlists, Songs, Verlauf) |
 | `Alt+←` / `Alt+→` | zurück / vor (auch die Pfeile rechts im Suchfeld) |
 | `Leertaste` | Hörprobe abspielen/anhalten – startet **nie** eine Erkennung (das geht nur per Klick) |
-| `Strg+1…6` | Erkennen, Verlauf, Playlists, Entdecken, Aufteilen, Übertragen |
-| `Strg+7` / `Strg+,` | Sicherung / Einstellungen |
+| `Strg+1…5` | Erkennen, Meine Musik, Entdecken, Dienste, Teilen |
+| `Strg+,` | Einstellungen |
 | `Esc` | Fenster bzw. Seitenpanel schließen |
 
-Keys lassen sich direkt unter *Einstellungen* eintragen.
+Eigene Schlüssel trägst du unter *Dienste → Konten* ein (alle auf einmal: *Einstellungen → Für Profis*).
 
 ## Funktionen im Überblick
 
 **Erkennen & Entdecken**
 - *Erkennen*: Mikrofon, Desktop-Ton oder (Linux) eine einzelne Anwendung; Shazam plus optional AudD/ACRCloud,
-  Slowed/Sped-up/Nightcore-Varianten, lokale Wiedererkennung bekannter Songs, Dauer-Modus für DJ-Sets,
+  Slowed/Sped-up/Nightcore-Varianten, lokale Wiedererkennung bekannter Songs, „Durchgehend“ für DJ-Sets,
   „Was spielt gerade?“ (Linux, MPRIS). Die Ansicht unter dem Song ist anpassbar (Reihenfolge, Bereiche ausblenden).
 - *Song-Details*: Genre/Subgenre mit Quelle, Hörprobe, „Öffnen in …“, Kaufen ohne Provision, offizieller Player
   (erst nach Klick), Mehr vom Künstler, KI-Musik-Hinweis, Einsortieren, Ähnliche Songs, „Passt dazu“.
@@ -175,22 +192,24 @@ Keys lassen sich direkt unter *Einstellungen* eintragen.
   „Alles einlesen“ holt alle Lieblingssongs und Playlists auf einmal.
 - *Neu für dich*: neue Likes und Playlist-Songs der verbundenen Dienste mit Einsortier-Vorschlägen; filterbar nach
   Text, Dienst, Quelle, Genre, Status, BPM und sortierbar.
-- *Link einfügen*: Song-, Album- und Playlist-Links aller großen Dienste einlesen und analysieren.
-- *Aufteilen*: große Playlist → Genre-Playlists. *Übertragen*: zwischen lokal, TIDAL und Spotify.
-- *Set-Planer*: DJ-taugliche Reihenfolge nach Tempo und Tonart. *Doppelte Songs*: Duplikate finden
+- *Link oder Datei*: Song-, Album- und Playlist-Links aller großen Dienste, Playlist-Dateien und Datenexporte einlesen,
+  reinhören und übernehmen.
+- *Aufteilen* (in der Playlist): große Playlist → Genre-Playlists. *Übertragen*: zwischen lokal, Spotify, TIDAL,
+  YouTube und SoundCloud.
+- *Set-Planer* (in der Playlist): DJ-taugliche Reihenfolge nach Tempo und Tonart. *Doppelte Songs*: Duplikate finden
   (Remix/Edit/Bootleg/VIP zählen **nicht** als doppelt).
-- *Teilen*: Playlists Ende-zu-Ende verschlüsselt per Schlüssel mit Freunden teilen.
-- *Verzeichnis*: öffentliches Playlist-Verzeichnis – stöbern, übernehmen, eigene Playlists unter Pseudonym
+- *Teilen › Freunde*: Playlists Ende-zu-Ende verschlüsselt per Schlüssel mit Freunden teilen.
+- *Teilen › Verzeichnis*: öffentliches Playlist-Verzeichnis – stöbern, übernehmen, eigene Playlists unter Pseudonym
   veröffentlichen, melden (standardmäßig aus).
 
 **Genres**
-- *Genre-Datenbank*: Playlists einordnen lassen und Vorschläge bestätigen/korrigieren; gelernte Genres.
-- *Gemeinschaft* (Einstellungen): signierte Gemeinschafts-Genre-Datenbank laden (vorausgewählt, abwählbar),
+- *Genres prüfen*: Playlists einordnen lassen und Vorschläge bestätigen/korrigieren; gelernte Genres.
+- *Gemeinschaft* (Einstellungen → Datenschutz): signierte Gemeinschafts-Genre-Datenbank laden (vorausgewählt, abwählbar),
   eigene Einordnungen bzw. Bibliotheks-Genres beitragen (standardmäßig aus).
 
 **Sonstiges**
-- *Einstellungen* (durchsuchbar): Allgemein, Darstellung, Dienste, Discord-Status, KI, Genres, Erkennung,
-  Sicherung, Gemeinschaft, Datenschutz, Datenverbrauch, Zwischenspeicher, Nicht erkannt, Debug.
+- *Einstellungen* (durchsuchbar): Darstellung, Updates, Erkennungsdienste, Genre-Quellen, KI, Handy, Discord-Status,
+  Sicherung, Zwischenspeicher, Datenverbrauch, Einwilligungen, Gemeinschaft, alle Schlüssel, Debug-Protokoll.
 - Desktop-Begleiter: Schwebe-Icon und Tray-Symbol; Discord Rich Presence (nur wenn eingeschaltet).
 
 ## Daten, Sicherung & neuer Rechner
@@ -198,7 +217,7 @@ Alles liegt in **einer SQLite-Datenbank** (`$TUNEBRIDGE_DATA/tunebridge.db`, WAL
 mit automatischen Migrationen): Verlauf, Playlists, Genre-Cache.
 
 - **Automatisch**: einmal täglich beim Start → `$TUNEBRIDGE_BACKUP_DIR` (z. B. `~/Backups/tunebridge`), die letzten 14 bleiben.
-- **Manuell**: in der App unter *Sicherung* oder `tunebridge backup [--keys]`.
+- **Manuell**: in der App unter *Einstellungen → Sicherung und Speicher* oder `tunebridge backup [--keys]`.
 - Ein Backup ist eine Datei `*.tbbackup` (ZIP: DB-Schnappschuss, Exporte, optional `config.env`; Rechte 600).
 
 **Rechner neu aufgesetzt:**
@@ -206,7 +225,7 @@ mit automatischen Migrationen): Verlauf, Playlists, Genre-Cache.
 ./scripts/install.sh                                  # App installieren
 tunebridge restore ~/Backups/tunebridge/<datei>.tbbackup --keys
 ```
-oder in der App: *Sicherung → Datei importieren → Wiederherstellen*.
+oder in der App: *Einstellungen → Sicherung und Speicher → Datei wählen → Wiederherstellen*.
 `--merge` bzw. „Zusammenführen“ fügt ein Backup zu vorhandenen Daten hinzu (z.B. zweiter Rechner) –
 ohne Duplikate. Vor jeder Wiederherstellung wird der aktuelle Stand automatisch gesichert.
 
@@ -215,13 +234,13 @@ ohne Duplikate. Vor jeder Wiederherstellung wird der aktuelle Stand automatisch 
   `src/tunebridge/release_signers` und wird mit ausgeliefert.
 - Neue Version veröffentlichen – immer in dieser Reihenfolge:
   1. `uv run pytest -q`, committen, pushen, dann `gh workflow run build --ref main` – Tests und Bau auf
-     Linux, Windows und macOS inkl. Rauchtest (Server **und** App-Fenster wie per Doppelklick) müssen grün sein.
+     Linux, Windows und macOS inkl. Rauchtest (App-Fenster wie per Doppelklick, kein offener Port) müssen grün sein.
   2. `./scripts/release.sh X.Y.Z "Kurzbeschreibung" "Punkt 1" …` – testet, erhöht die Version, signierter Tag,
      Push, baut das AppImage (Docker, ubuntu:22.04) und lädt es mit signiertem Manifest hoch.
   3. Der Tag startet die CI „build“ (Windows-zip, macOS-dmg). Danach `./scripts/publish-platforms.sh X.Y.Z`
      (prüft, signiert die Manifeste und lädt hoch). macOS-Runner manchmal überlastet → `gh run rerun`.
   4. Änderungen in `CHANGELOG.md` eintragen.
-- Die App prüft beim Start, danach **stündlich** (und unter *Einstellungen → Jetzt prüfen*) auf neue
+- Die App prüft beim Start, danach **stündlich** (und unter *Einstellungen → Allgemein → Jetzt prüfen*) auf neue
   **signierte** Versionen; nach einem Fehler (offline) nach 15 Minuten erneut. Sie zeigt die Änderungen, sichert
   die DB und installiert erst nach Klick. Unsignierte oder fremd signierte Versionen werden ignoriert; ein
   Release, dessen Dateien noch hochgeladen werden, wird einfach später erkannt. Der Signier-Schlüssel darf nie
@@ -243,7 +262,7 @@ ohne Duplikate. Vor jeder Wiederherstellung wird der aktuelle Stand automatisch 
   Deathcore-Band) werden verworfen, wenn sie nicht zum Song-Genre bzw. zum geprüften Deezer-Künstler passen.
 - Vorschlag der passenden Playlist: Genre-/Subgenre-Verteilung, Künstler, Tags und
   Playlist-Name (z.B. „Liquid Vibes“). Passt nichts → neue Genre-Playlist.
-- **Dauer-Modus**: hört alle paar Sekunden zu und protokolliert jeden neuen Song (z.B. bei DJ-Sets).
+- **Durchgehend**: hört alle paar Sekunden zu und protokolliert jeden neuen Song (z.B. bei DJ-Sets).
 
 ## Dienste & Übertragen
 - **Einrichten ohne Fachwissen:** Für Spotify, YouTube, SoundCloud und Last.fm führt ein Assistent Schritt für
@@ -281,11 +300,11 @@ Ist das GitHub-Repo privat, braucht jeder Rechner Lesezugriff: auf dem Rechner e
 im Repo unter *Settings → Deploy keys* **ohne** Schreibrecht hinzufügen und in `config.env`
 `UPDATE_REPO=git@<ssh-alias>:Bigsmoke002/SH-Tunebridge.git` setzen. Bei einem öffentlichen Repo entfällt das.
 
-## Lokales LLM
+## KI auf diesem PC
 
-Einstellungen → **Lokales LLM**: Modell wählen (Leicht: Qwen3 4B · Mittel: Qwen3 8B · Qualität: Qwen3 32B),
-Download läuft im Hintergrund (pausierbar, fortsetzbar, SHA256-geprüft). Ausführen auf **CPU + RAM** oder
-**Grafikkarte** (Vulkan, NVIDIA/AMD/Intel). SH-Tunebridge startet dafür einen eigenen llama.cpp-Server auf
+*Einstellungen → Erkennung und Genres → KI auf diesem PC*: Modell wählen (Gemma 3 von Google: Leicht 4B · Mittel 12B ·
+Qualität 27B; Bedingungen vor dem Download bestätigen), Download läuft im Hintergrund (pausierbar, fortsetzbar, SHA256-geprüft). Ausführen auf **CPU + RAM** oder
+**Grafikkarte** (Vulkan, NVIDIA/AMD/Intel). SH-Tunebridge startet dafür llama.cpp als eigenes Programm auf
 `127.0.0.1:8766` – nur bei Bedarf, stoppt nach 10 min ohne Nutzung und immer zusammen mit der App.
 Speicherort: `<Daten>/llm` (änderbar über `TUNEBRIDGE_MODELS_DIR`).
 
@@ -321,7 +340,7 @@ Titel/Künstler/Dauer. Remix/VIP/Edit wird **nicht** mit dem Original verwechsel
 - `genres/classify.py`: gewichtete Tags → Genre/Subgenre + Sicherheit.
 - Quellen: **Last.fm**, **MusicBrainz** (Song + geprüfter Künstler), Apple-/Deezer-Genres (fertig),
   Genre-Angaben im Titel („(Hardtekk Remix)“).
-- **Genre-Datenbank** (`genredb.py`, Seite *Genre-Datenbank*): Playlists einordnen lassen (App-Ergebnis,
+- **Eigene Einordnungen** (`genredb.py`, Seite *Genres prüfen*): Playlists einordnen lassen (App-Ergebnis,
   Genre-Name der Playlist – nur lokal ausgewertet –, optional eine KI, die nur Künstler/Titel/Album/Tempo sieht),
   Vorschläge bestätigen oder korrigieren; im Song-Detail „Genre festlegen“. Eigene Einordnungen gelten sofort.
   Mit Einwilligung fließen sie pseudonym in die **Gemeinschafts-Genre-Datenbank** (erst ab mehreren unabhängigen

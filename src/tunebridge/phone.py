@@ -13,7 +13,7 @@ Ablauf
   Adressen in diesen Netzen und nimmt nur Anfragen aus diesen Netzen an. Virtuelle Netze (Docker, VMs) nie.
 * **Erreichbarkeit:** Ein eigener kleiner Server nur für diese Anfragen, auf einem eigenen Port. Er läuft nur,
   während ein Kopplungs-Code offen ist oder mindestens ein Handy gekoppelt und der Abgleich eingeschaltet ist.
-  Die eigentliche App-Oberfläche bleibt wie bisher nur auf 127.0.0.1.
+  Die App-Oberfläche selbst hat keinen Port und ist darüber nicht erreichbar.
 
 Gleiches Verschlüsselungs-Format wie beim Teilen (share.seal/unseal), damit die Android-App eine Umsetzung braucht.
 """
@@ -238,7 +238,7 @@ def start_pairing() -> dict:
         raise PhoneError("Der Handy-Abgleich ist ausgeschaltet – erst unten „Abgleich im Netz erlauben“ einschalten")
     addrs = addresses()
     if not addrs:
-        raise PhoneError("Kein passendes Netzwerk – ist der PC im WLAN/LAN, und ist unter „Netzwerke“ eines ausgewählt?")
+        raise PhoneError("Kein passendes Netzwerk – ist der PC im WLAN/LAN, und ist unter „In welchen Netzen“ eines ausgewählt?")
     code = "".join(secrets.choice(_B32) for _ in range(20))
     with _lock:
         old = _pairing

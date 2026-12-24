@@ -116,7 +116,7 @@ def test_share_private_and_public(srv, tmp_path):
     assert [t.title for t in tracks] == ["AGAINST", "In My Skin"]
     assert share.copy_to_local("Von Leon", tracks) == 2
     # mit öffentlichem Schlüssel kann man nicht schreiben
-    with pytest.raises(share.ShareError, match="öffentlicher Schlüssel"):
+    with pytest.raises(share.ShareError, match="Schlüssel für Freunde"):
         share.join(pub)
 
     # zweiter Rechner mit privatem Schlüssel: liest alles und darf schreiben
@@ -174,3 +174,48 @@ def test_friend_playlists_as_service(srv):
     lists = services.playlists(f"friend-{fid}")
     assert lists[0]["name"] == "Phonk"
     assert services.load(f"friend-{fid}", lists[0]["id"])[1][0].artists == ["Kordhell"]
+
+
+def test_renamed_playlist_stays_shared(srv):
+    """Umbenennen einer geteilten Playlist: Verknüpfung und Name ziehen mit, auch wenn der Server noch den alten Namen hat."""
+    from fastapi.testclient import TestClient
+
+    from tunebridge.web.app import app
+    _allow()
+    _pl("Alt", ("A", "Eins"))
+    share.create("Leon")
+    share.add_local(["Alt"], public=True)
+    web = TestClient(app, base_url="http://127.0.0.1:8765")
+    sent = len(srv.seen)
+    assert web.post("/api/playlists/Alt/rename", json={"new": "Neu"}).status_code == 200
+    assert len(srv.seen) == sent                                       # Umbenennen allein sendet nichts
+    assert [(p["name"], p["local"]) for p in share.status()["playlists"]] == [("Neu", "Neu")]
+    _pl("Neu", ("A", "Zwei"))
+    share.update_local()
+    friend = share._fetch_public(share.parse_key(share.status()["public_key"])["space"], share.parse_key(share.status()["public_key"])["kpub"])
+    assert [(p["name"], len(p["tracks"])) for p in friend["playlists"]] == [("Neu", 2)]
+    assert "renamed" not in share._load()                              # erledigt, wird nicht noch einmal angewendet
+
+
+def test_renamed_onto_other_shared_playlist_keeps_one(srv):
+    _allow()
+    _pl("A1", ("A", "Eins"))
+    _pl("B1", ("B", "Zwei"))
+    share.create("Leon")
+    share.add_local(["A1", "B1"])
+    store.rename_playlist("A1", "B1")
+    share.renamed("A1", "B1")
+    share.update_local()
+    assert [(p["name"], p["count"]) for p in share.status()["playlists"]] == [("B1", 2)]
+
+
+def test_friend_gets_own_nickname_only_here(srv):
+    _allow()
+    share.create("Leons Playlists")
+    key = share.status()["public_key"]
+    share.leave()
+    f = share.add_friend(key)["friends"][0]
+    sent = len(srv.seen)
+    assert share.name_friend(f["id"], "  Leon  ")["friends"][0]["nick"] == "Leon"
+    assert share.name_friend(f["id"], "")["friends"][0] == {**f, "nick": ""}
+    assert len(srv.seen) == sent                                       # der eigene Name verlässt den Rechner nicht

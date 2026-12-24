@@ -63,6 +63,17 @@ def test_player_minimal_drops_local_paths_and_tracking():
     assert "trackid" not in p and p["url"] == ""
 
 
+def test_privacy_page_shows_identity_only_if_something_was_sent():
+    from fastapi.testclient import TestClient
+    from tunebridge import upload
+    from tunebridge.web.app import app
+    c = TestClient(app)
+    assert c.get("/api/privacy").json()["server_id"] is None
+    assert not upload.KEY_FILE.exists()                        # Nachsehen legt keine Kennung an
+    upload._key()
+    assert c.get("/api/privacy").json()["server_id"] == upload.identity()
+
+
 def test_genredb_preselected_but_only_after_dialog_and_without_domain(db):
     from tunebridge import consent
     assert not consent.server("genredb")                       # vor dem Einrichtungsdialog nichts laden

@@ -210,6 +210,7 @@ def _push(st: dict) -> None:
     if r.status_code != 200:
         raise ShareError(f"Hochladen fehlgeschlagen: {_err(r)}")
     st["rev"] = r.json()["rev"]
+    st.pop("renamed", None)                    # neue Namen sind jetzt oben
     _save(st)
 
 
@@ -231,8 +232,29 @@ def _pull(st: dict) -> dict:
     st.update(name=doc.get("name", ""), rev=j["rev"],
               playlists=[{"id": p["id"], "name": p["name"], "tracks": p["tracks"], "public": bool(p.get("public")),
                           "local": p.get("local")} for p in doc.get("playlists", [])][:MAX_PLAYLISTS])
+    _follow(st)
     _save(st)
     return st
+
+
+def _follow(st: dict) -> None:
+    """Umbenannte eigene Playlists: Verknüpfung und Name ziehen mit (auch, wenn der Server noch den alten Namen hat)."""
+    for old, new in st.get("renamed", []):
+        if any(p.get("local") == new for p in st["playlists"]):         # mit einer anderen geteilten zusammengelegt
+            st["playlists"] = [p for p in st["playlists"] if p.get("local") != old]
+        for p in st["playlists"]:
+            if p.get("local") == old:
+                p.update(local=new, name=new[:200])
+
+
+def renamed(old: str, new: str) -> None:
+    """Eine eigene Playlist heißt jetzt anders. Gesendet wird hier nichts, Freunde sehen den Namen ab dem nächsten Hochladen."""
+    st = _load()
+    if old == new or not any(p.get("local") == old for p in st["playlists"]):
+        return
+    st.setdefault("renamed", []).append([old, new])
+    _follow(st)
+    _save(st)
 
 
 def _mutate(fn) -> dict:
@@ -256,7 +278,7 @@ def _mutate(fn) -> dict:
 def status() -> dict:
     st = _load()
     root = _root(st)
-    return {"active": bool(root), "allowed": consent.server("share"), "name": st.get("name", ""),
+    return {"active": bool(root), "allowed": consent.server("share"), "name": st.get("name", ""), "max": MAX_TRACKS,
             "private_key": private_key(root) if root else None, "public_key": public_key(root) if root else None,
             "playlists": [{"id": p["id"], "name": p["name"], "count": len(p["tracks"]), "public": bool(p.get("public")),
                            "local": p.get("local")} for p in st["playlists"]],
@@ -278,7 +300,7 @@ def join(key: str) -> dict:
     """Mit einem privaten Schlüssel verbinden (z. B. zweiter Rechner) – liest und schreibt dann denselben Bereich."""
     k = parse_key(key)
     if k["kind"] != "private":
-        raise ShareError("Das ist ein öffentlicher Schlüssel – den bitte unter „Freunde“ hinzufügen")
+        raise ShareError("Das ist ein Schlüssel für Freunde. Füge ihn unter Teilen › Freunde ein")
     st = _load()
     st.update(root=base64.b64encode(k["root"]).decode(), rev=0, playlists=[])
     st = _pull(st)
@@ -386,8 +408,8 @@ def _fetch_public(space: str, kpub: bytes) -> dict:
 def add_friend(key: str, nick: str = "") -> dict:
     k = parse_key(key)
     if k["kind"] == "private":
-        raise ShareError("Das ist ein privater Schlüssel – damit liest UND schreibst du. Für Freunde bitte nur den "
-                         "öffentlichen Schlüssel (SHT-O-…) verwenden. Für deinen zweiten Rechner: „Mit privatem Schlüssel verbinden“.")
+        raise ShareError("Das ist ein privater Schlüssel. Damit liest und ändert man alles, er gehört nur seinem Besitzer. "
+                         "Lass dir den Schlüssel für Freunde geben, er beginnt mit SHT-O.")
     doc = _fetch_public(k["space"], k["kpub"])
     st = _load()
     st.setdefault("friends", [])
@@ -404,6 +426,16 @@ def add_friend(key: str, nick: str = "") -> dict:
 def remove_friend(fid: str) -> dict:
     st = _load()
     st["friends"] = [f for f in st.get("friends", []) if f["id"] != fid]
+    _save(st)
+    return status()
+
+
+def name_friend(fid: str, nick: str) -> dict:
+    """Eigener Name für einen Freund – bleibt auf diesem Rechner. Leer = der Name, den der Freund selbst gewählt hat."""
+    st = _load()
+    for f in st.get("friends", []):
+        if f["id"] == fid:
+            f["nick"] = (nick or "").strip()[:60]
     _save(st)
     return status()
 

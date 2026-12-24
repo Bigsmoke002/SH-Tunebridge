@@ -24,7 +24,7 @@ import uuid
 
 from . import config, store
 from . import debuglog as dbg
-from .matching import normalize
+from .matching import name_key, normalize
 from .models import Track
 
 SOURCES = ("korrektur", "playlist", "app", "ki")
@@ -63,7 +63,7 @@ def _ensure(c) -> None:
 def keys_of(artists: list[str] | str, title: str, isrc: str | None = None) -> list[str]:
     a = artists[0] if isinstance(artists, list) and artists else (artists if isinstance(artists, str) else "")
     out = [isrc.upper()] if isrc else []
-    out.append(f"{normalize(a)}|{normalize(title or '')}")
+    out.append(f"{name_key(a)}|{name_key(title or '')}")
     return out
 
 
@@ -143,6 +143,18 @@ def own(artists, title: str, isrc: str | None = None) -> dict | None:
             if r:
                 return dict(r)
     return None
+
+
+def own_index() -> dict[str, dict]:
+    """Alle eigenen Einordnungen auf einmal: Schlüssel (ISRC und „künstler|titel“) -> Einordnung. Für lookup(…, index)."""
+    out: dict[str, dict] = {}
+    with _conn() as c:
+        _ensure(c)
+        for r in c.execute("SELECT * FROM genre_votes ORDER BY ts"):      # neuere überschreiben ältere
+            for k in (r["key"], r["alt"]):
+                if k:
+                    out[k] = dict(r)
+    return out
 
 
 def votes(limit: int = 500) -> list[dict]:
@@ -272,10 +284,12 @@ def remove_community() -> None:
 
 
 # ------------------------------------------------------------------ Anwenden
-def lookup(track: Track) -> dict | None:
-    """-> {genre, subgenre, from: eigene|gemeinschaft, …} oder None. Eigene Einordnung geht vor."""
+def lookup(track: Track, index: dict[str, dict] | None = None) -> dict | None:
+    """-> {genre, subgenre, from: eigene|gemeinschaft, …} oder None. Eigene Einordnung geht vor.
+    index = own_index(), wenn viele Songs nacheinander geprüft werden (sonst je Song eine Datenbank-Abfrage)."""
     try:
-        o = own(track.artists, track.title, track.isrc)
+        o = own(track.artists, track.title, track.isrc) if index is None else \
+            next((index[k] for k in keys_of(track.artists, track.title, track.isrc) if k in index), None)
     except Exception as e:  # noqa: BLE001
         dbg.error("genredb", "Eigene Einordnungen nicht lesbar", e)
         o = None
@@ -296,9 +310,9 @@ def lookup(track: Track) -> dict | None:
     return None
 
 
-def apply(track: Track, extra: dict) -> bool:
-    """Eigene Einordnung / Gemeinschafts-Datenbank auf ein Ergebnis anwenden. -> True, wenn geändert."""
-    hit = lookup(track)
+def apply(track: Track, extra: dict, index: dict[str, dict] | None = None) -> bool:
+    """Eigene Einordnung / Gemeinschafts-Datenbank auf ein Ergebnis anwenden. -> True, wenn es einen Treffer gibt."""
+    hit = lookup(track, index)
     if not hit:
         return False
     if (track.genre, track.subgenre) != (hit["genre"], hit["subgenre"]):

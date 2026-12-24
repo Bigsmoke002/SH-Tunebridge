@@ -106,6 +106,14 @@ def _set_map(m: dict) -> None:
     store.meta_set(_MAP, json.dumps(m))
 
 
+def renamed(old: str, new: str) -> None:
+    """Eigene Playlist umbenannt: „Aktualisieren“ trifft weiter dieselbe Veröffentlichung."""
+    m = _map()
+    if old != new and old in m:
+        m[new] = m.pop(old)
+        _set_map(m)
+
+
 # ------------------------------------------------------------------ Stöbern
 def browse(q: str = "", genre: str = "", page: int = 0) -> dict:
     _need()
