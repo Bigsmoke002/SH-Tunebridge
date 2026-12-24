@@ -174,6 +174,20 @@ SMALL_STYLES: dict[str, tuple[str, str | None]] = {
     "Trapstep": ("Dubstep", None),        # Dubstep mit Trap-Rhythmus
 }
 
+# Deutsche Genre-Namen, wie Apple (Shazam, iTunes) und Deezer sie liefern: Name -> (Hauptgenre, Untergenre, Gewicht).
+# Soundtrack-Namen zählen schwach – sie sagen, wo ein Song erschienen ist, nicht, wie er klingt (COBRAH bleibt House).
+# „Weltweit“ fehlt mit Absicht: So heißen dort vor allem Klavier- und Gitarren-Cover, keine Weltmusik.
+SERVICE_TAGS: dict[str, tuple[str, str | None, float]] = {
+    "Klassik": ("Classical / Cinematic", None, 1.0),
+    "Klassische Crossover-Musik": ("Classical / Cinematic", None, 1.0),
+    "Orchestermusik": ("Classical / Cinematic", None, 1.0),
+    "Soundtracks": ("Classical / Cinematic", "Soundtrack", 0.3),
+    "Filmmusik": ("Classical / Cinematic", "Soundtrack", 0.3),
+    "Filme/Videospiele": ("Classical / Cinematic", "Soundtrack", 0.3),
+    "Videospiel": ("Classical / Cinematic", "Soundtrack", 0.3),
+    "Deutsch-Rap": ("Hip-Hop", "Deutschrap", 1.0),
+}
+
 # Nischen-Genres, die fast immer zusammen mit einem breiten „Eltern“-Genre getaggt werden
 # (Breakcore mit Drum & Bass/Jungle, Phonk mit Hip-Hop/Trap …). Ohne Bonus gewinnt sonst
 # das breite Genre, obwohl das Nischen-Tag die eigentliche Aussage ist.
@@ -182,8 +196,9 @@ PRIORITY: dict[str, float] = {
 }
 
 # Tags, die eher Stimmung als Genre beschreiben – zählen nur abgeschwächt
-# („chill“ bei Kavinsky – Nightcall ist kein Ambient)
-WEAK_TAGS: dict[str, float] = {"chill": 0.35, "dreamy": 0.5, "atmospheric": 0.5}
+# („chill“ bei Kavinsky – Nightcall ist kein Ambient). Die beiden Sammelnamen von Apple (siehe FALLBACK) stehen hier, damit
+# Deezer den Ausschlag gibt, wenn es „Dance“ oder „Electro“ dagegenhält.
+WEAK_TAGS: dict[str, float] = {"chill": 0.35, "dreamy": 0.5, "atmospheric": 0.5, "hip-hop/rap": 0.5, "r&b/soul": 0.5}
 
 # Tags, die eine Unterart nennen, meist aber nur Beiwort zum Hauptgenre sind: „jungle“ steht bei Last.fm und MusicBrainz
 # fast überall neben „drum and bass“ (Netsky, Pendulum, Monrroe …). So ein Tag bestimmt das Untergenre nur, wenn es –
@@ -208,10 +223,12 @@ FAMILIES: dict[str, set[str]] = {
     "Rock / Metal": {"Rock / Metal", "Indie / Alternative"},
 }
 
-# Notnagel: so allgemein, dass sie nur zählen, wenn sonst gar nichts passt
+# Notnagel: so allgemein, dass sie nur zählen, wenn sonst gar nichts passt. „Hip-Hop/Rap“ und „R&B/Soul“ steht bei Apple auch
+# an Lo-Fi, Phonk und Wave – als gewöhnliche Tags würden sie solche Songs umwerfen.
 FALLBACK: dict[str, str] = {
     "electronic": "Electronic", "electronica": "Electronic", "edm": "Electronic", "dance": "Electronic",
-    "electro": "Electronic", "bass music": "Electronic",
+    "electro": "Electronic", "bass music": "Electronic", "techno/house": "Electronic",
+    "hip-hop/rap": "Hip-Hop", "r&b/soul": "R&B / Soul",
 }
 
 # Tags, die nichts übers Genre sagen
@@ -220,4 +237,5 @@ IGNORED_TAGS = {
     "edm", "dance", "bass", "bass music", "beautiful", "male vocalists", "female vocalists",
     "slowed", "slowed and reverb", "slowed reverb", "reverb", "sped up", "nightcore", "daycore", "remix",
     "instrumental", "russian", "russia", "usa", "uk", "german", "japanese", "electro",
+    "urban", "urban contemporary",        # ein Radioformat
 }

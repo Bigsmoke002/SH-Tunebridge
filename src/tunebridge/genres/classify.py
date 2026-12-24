@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..matching import normalize_ascii as normalize     # Genre-Begriffe sind lateinisch
-from .taxonomy import (COMPANION_TAGS, FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, SMALL_STYLES, TAXONOMY,
-                       WEAK_TAGS)
+from .taxonomy import (COMPANION_TAGS, FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, SERVICE_TAGS, SMALL_STYLES,
+                       TAXONOMY, WEAK_TAGS)
 
 # Synonym -> (Hauptgenre|None, Subgenre|None, Nische|None)
 # 1. großer Katalog (Wikidata/MusicBrainz, ~6 400 Genres, scripts/build-genres.py) und kleine Stile, die dort fehlen
@@ -43,7 +43,10 @@ for _main, _subs in TAXONOMY.items():
             _niche = _INDEX.get(_key, (None, None, None))[2]
             _INDEX[_key] = (_main, None if _sub == "_" else _sub, _niche if _INDEX.get(_key, ("",))[0] == _main else None)
 _NICHES = {n for _, _, n in _INDEX.values() if n}
-_IGNORED = {normalize(t) for t in IGNORED_TAGS}
+# Zählen nur als Tag des Songs. Im Verzeichnis oben stehen sie nicht, denn als Hinweis auf die Familie (service_main) würden
+# sie beim Nachschlagen andere Tags verdrängen.
+_SERVICE_TAGS = {normalize(k): ((m, s, None), w) for k, (m, s, w) in SERVICE_TAGS.items()}
+_IGNORED = {normalize(t) for t in (*IGNORED_TAGS, *FALLBACK)}
 _WEAK = {normalize(k): v for k, v in WEAK_TAGS.items()}
 _COMPANION = {normalize(t) for t in COMPANION_TAGS}
 _HIPHOP = {normalize(t) for t in HIPHOP_SIGNALS}
@@ -83,10 +86,18 @@ def known_niche(name: str | None) -> bool:
     return not name or name in _NICHES or any(v[2] == name for v in _learned().values())
 
 
+def known_tag(tag: str) -> bool:
+    """Kennt die App diesen Namen auch ohne Dazulernen – als Genre oder als „sagt nichts aus“?"""
+    key = normalize(tag)
+    return key in _IGNORED or key in _SERVICE_TAGS or _listed(key)[0] is not None
+
+
 def _lookup(key: str) -> tuple[tuple[str | None, str | None, str | None] | None, float]:
     lr = _learned()
-    if key in lr:
-        return lr[key][:3], lr[key][3]
+    return (lr[key][:3], lr[key][3]) if key in lr else _listed(key)
+
+
+def _listed(key: str) -> tuple[tuple[str | None, str | None, str | None] | None, float]:
     if key in _INDEX:
         return _INDEX[key], 1.0
     words = key.split()
@@ -130,6 +141,8 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     fallback: dict[str, float] = {}
     matched: dict[str, str] = {}
     unmatched: list[str] = []
+    family = _family(hint)
+    firm: set[str] = set()                           # Hauptgenres, für die mehr spricht als ein schwacher Dienst-Name
 
     # Phonk wird oft zusätzlich mit „hip hop“/„trap“ getaggt – dann bleibt „trap“ beim Phonk-Umfeld
     # „trap“ zählt nur als Rap, wenn die Rap-Tags nennenswert sind (TroyBoi: trap 50, hip-hop 1 = EDM-Trap)
@@ -139,25 +152,33 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     for tag, weight in tags.items():
         key = normalize(tag)
         if key in _FALLBACK:
-            fallback[_FALLBACK[key]] = fallback.get(_FALLBACK[key], 0) + weight
-        if key in _IGNORED:
+            fallback[_FALLBACK[key]] = fallback.get(_FALLBACK[key], 0) + weight * _WEAK.get(key, 1.0)
+        own = key in _learned()      # geht den Listen vor – vor allem, was der Nutzer selbst zugeordnet hat
+        if key in _IGNORED and not own:
             continue
         hit, factor = _lookup(key)
+        faint = False
+        if not hit and key in _SERVICE_TAGS:
+            hit, factor = _SERVICE_TAGS[key]
+            faint = factor < 1.0
+            if faint and family and hit[0] not in family:
+                continue             # Deezer: „Filme/Videospiele“, der Dienst zu genau diesem Song: „Hip-Hop/Rap“
         if not hit:
-            if key not in _FALLBACK:
-                unmatched.append(tag)
+            unmatched.append(tag)
             continue
         main, sub, niche = hit
         if key == "trap" and hiphop:
             main, sub, niche = "Hip-Hop", "Trap Rap", None
         matched[tag] = " › ".join(x for x in (main or "?", sub, niche) if x)
-        w = weight * factor * PRIORITY.get(main, 1.0) * _WEAK.get(key, 1.0)
+        w = weight * factor * PRIORITY.get(main, 1.0) * (1.0 if own else _WEAK.get(key, 1.0))
         if main and main not in TAXONOMY:
             w *= GENERIC_FACTOR
         if niche:
             niche_scores[(main, niche)] = niche_scores.get((main, niche), 0) + w
         if not main:
             continue
+        if not faint:
+            firm.add(main)
         main_scores[main] = main_scores.get(main, 0) + w
         if sub:
             sub_scores[(main, sub)] = sub_scores.get((main, sub), 0) + w
@@ -177,7 +198,6 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
         return Classification(None, None, 0.0, niche=pick_niche(None), matched=matched, unmatched=unmatched)
 
     genre = max(main_scores, key=main_scores.get)
-    family = _family(hint)
     if family and genre not in family:
         alts = {g: v for g, v in main_scores.items() if g in family}
         if alts and max(alts.values()) >= FAMILY_MARGIN * main_scores[genre]:
@@ -196,7 +216,9 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     niche = pick_niche(genre)
     if niche and subgenre and (normalize(subgenre) in normalize(niche) or normalize(niche) in normalize(subgenre)):
         niche = None   # „Liquid“ / „Liquid Drum and Bass“ – nichts Neues
-    return Classification(genre, subgenre, round(main_scores[genre] / total, 2), main_scores,
+    # nur ein schwacher Dienst-Name: so unsicher wie der Notnagel, damit weiter nachgeschlagen wird
+    confidence = round(main_scores[genre] / total, 2) if genre in firm else 0.2
+    return Classification(genre, subgenre, confidence, main_scores,
                           niche=niche, matched=matched, unmatched=unmatched, companion=ignored)
 
 

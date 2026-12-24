@@ -65,7 +65,7 @@ def test_countries_are_not_even_observed(tag):
     assert _row(tag) is None
 
 
-@pytest.mark.parametrize("tag", ["chill house", "deutsch rap", "trapmetal", "glorpstep", "contemporary rap", "blubbcore"])
+@pytest.mark.parametrize("tag", ["chill house", "chill trap", "trapmetal", "glorpstep", "contemporary rap", "blubbcore"])
 def test_genres_are_still_learned(tag):
     _see(tag, ARTISTS[:3])
     assert _row(tag)["state"] == "candidate"                 # drei Künstler reichen ohne KI nicht
@@ -230,6 +230,30 @@ def test_recount_keeps_proof_for_songs_no_longer_saved():
 
 
 # ------------------------------------------------------------------ „Neu einordnen“ räumt auf
+def test_names_known_by_now_are_no_longer_candidates():
+    """„R&B/Soul“, „Deutsch-Rap“: früher beobachtet oder gelernt, inzwischen kennt die App sie von sich aus."""
+    proof = (json.dumps([learn.song_key(a, "Lied") for a in ARTISTS]), json.dumps({"House": 10}), None, 1)   # genug zum Lernen
+    with store._conn() as c:
+        c.execute(learn._PUT, ("soundtracks", "Soundtracks", "candidate", None, None, None, None, *proof))
+        c.execute(learn._PUT, ("deutsch rap", "Deutsch-rap", "learned", "House", None, "Deutsch-rap", "auto", *proof))
+        c.execute(learn._PUT, ("chill rap", "Chill Rap", "learned", "House", None, "Chill Rap", "auto", *proof))
+    _old_row("r and b soul", "R&b/soul", "R&B / Soul", state="candidate")
+    o = learn.overview()
+    assert [d["label"] for d in o["learned"]] == ["Chill Rap"] and o["candidates"] == []
+    set_learned(learn.learned_index())
+    assert (classify({"deutsch-rap": 60}).genre, classify({"chill rap": 60}).genre) == ("Hip-Hop", "House")
+    learn.recount()
+    assert [bool(_row(t)) for t in ("chill rap", "r and b soul", "deutsch rap", "soundtracks")] == [True, False, False, False]
+
+
+def test_own_assignment_of_a_known_name_counts():
+    learn.set_term("hip hop rap", "accept", "Phonk")
+    learn.set_term("soundtracks", "accept", "House")
+    assert classify({"hip-hop/rap": 60}).genre == "Phonk" and classify({"soundtracks": 60}).genre == "House"
+    learn.recount()
+    assert _row("soundtracks")["state"] == "confirmed" and len(learn.overview()["learned"]) == 2
+
+
 def _playlist(*tracks):
     for t in tracks:
         store.add_to_playlist("Liste", t)
@@ -266,6 +290,16 @@ def test_own_genre_keeps_its_place():
     assert _genres() == [("House", "Bass House", None)]       # nur die Nische geht, „Trapstep“ passt nicht zu House
     t = json.loads(_all("songs")[0]["track"])
     assert (t["genre"], t["subgenre"], t["niche"]) == ("House", "Bass House", None)
+
+
+def test_button_removes_the_radio_format():
+    tags = {"hip-hop/rap": 60, "hip-hop": 50, "trap rap": 20}
+    _song("Rapper", "Eins", tags, "Hip-Hop", "Trap Rap", "Urban Contemporary")
+    _playlist(Track("Eins", ["Rapper"], genre="Hip-Hop", subgenre="Trap Rap", niche="Urban Contemporary"))
+    learn.upgrade()
+    assert _genres() == [("Hip-Hop", "Trap Rap", "Urban Contemporary")]                 # ohne Klick bleibt alles
+    assert learn.reclassify()["changed"] == 1 and _genres() == [("Hip-Hop", "Trap Rap", None)]
+    assert learn.reclassify()["changed"] == 0
 
 
 def test_niche_the_user_confirmed_stays():

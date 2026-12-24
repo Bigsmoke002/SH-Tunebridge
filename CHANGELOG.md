@@ -24,6 +24,14 @@ Der Updater installiert nur signierte Versionen.
 - **Schon gelernte Nicht-Genres zählen nicht mehr.** Was du selbst zugeordnet oder verworfen hast, bleibt. Aus deinen
   Songs verschwinden unsinnige Angaben wie „Deezer“ erst, wenn du auf „Neu einordnen“ klickst.
 - **Neu bekannt:** die Dubstep-Stile Trench, Trapstep, Vomitstep und Gorestep.
+- **Klassik und Filmmusik werden erkannt.** Apple und Deezer liefern deutsche Genre-Namen, die die App nicht kannte
+  („Klassik“, „Klassische Crossover-Musik“, „Soundtracks“, „Filmmusik“, „Deutsch-Rap“ …). Viele Songs, die Last.fm kaum
+  kennt, blieben deshalb ohne Genre oder landeten falsch. „Soundtracks“ zählt nur schwach, denn es sagt, wo ein Song
+  erschienen ist, und nicht, wie er klingt.
+- **„Hip-Hop/Rap“ und „R&B/Soul“ gelten als Genre, wenn es keinen besseren Hinweis gibt.** Apple schreibt das auch an
+  Lo-Fi, Phonk oder Wave; solche Songs bleiben, was sie sind.
+- **„Urban Contemporary“ ist weg.** So heißt ein Radioformat. Die App hatte „Hip-Hop/Rap“ damit verwechselt und es bei
+  fast jedem Rap-Song als genauestes Genre angezeigt. Gespeicherte Songs ändern sich auch hier erst mit „Neu einordnen“.
 
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede

@@ -241,10 +241,12 @@ def _decide(key: str, cooc: dict[str, int], llm: dict | None) -> tuple[str, str 
 
 def _counts(r) -> bool:
     """Zählt der Begriff als Genre? Vom Nutzer bestätigte immer, selbst gelernte nur, solange die Belege nach heutiger
-    Regel reichen – sonst zählte weiter, was frühere Versionen vorschnell gelernt haben („deezer“, „texas“ …)."""
+    Regel reichen – sonst zählte weiter, was frühere Versionen vorschnell gelernt haben („deezer“, „texas“ …) – und die
+    App den Namen nicht inzwischen von sich aus kennt."""
+    from .classify import known_tag
     if r["state"] != "learned":
         return r["state"] == "confirmed"
-    return _decide(r["tag"], _evidence(r)[1], _llm(r))[0] == "learned"
+    return not known_tag(r["tag"]) and _decide(r["tag"], _evidence(r)[1], _llm(r))[0] == "learned"
 
 
 def resolve(key: str) -> str:
@@ -282,7 +284,7 @@ def recount() -> None:
     bleibt, ebenso Belege für Songs, die nicht mehr im Speicher stehen. An den Songs selbst ändert sich hier nichts."""
     from .. import debuglog as dbg
     from .. import store
-    from .classify import classify, set_learned
+    from .classify import classify, known_tag, set_learned
 
     with store._conn() as c:
         rows = {r["tag"]: r for r in c.execute("SELECT * FROM genre_terms")}
@@ -309,7 +311,7 @@ def recount() -> None:
             new.append((key, label, state, main, r["sub"] if learned and r and r["main"] == main else None,
                         label if learned else None, how, json.dumps([s for s, _ in by_artist.values()][-MAX_SONGS:]),
                         json.dumps(cooc), r["llm"] if r else None, r["updated"] if r and r["state"] == state else now))
-        gone = [(t,) for t, r in rows.items() if t not in found and t not in mine and not _evidence(r)[0]]
+        gone = [(t,) for t, r in rows.items() if t not in found and t not in mine and (not _evidence(r)[0] or known_tag(t))]
         with _lock, store._conn() as c:
             c.executemany("DELETE FROM genre_terms WHERE tag=? AND state NOT IN ('confirmed','rejected')", gone)
             c.executemany(_PUT, new)
@@ -357,12 +359,15 @@ def set_term(key: str, action: str, main: str | None = None, sub: str | None = N
 
 def overview() -> dict:
     from .. import ai, store
+    from .classify import known_tag
     with store._conn() as c:
         rows = c.execute("SELECT * FROM genre_terms ORDER BY updated DESC").fetchall()
     out = {"learned": [], "candidates": [], "rejected": []}
     for r in rows:
         songs, cooc = _evidence(r)
         kind = "learned" if _counts(r) else "rejected" if r["state"] == "rejected" else "candidates"
+        if kind == "candidates" and known_tag(r["tag"]):
+            continue
         out[kind].append({"tag": r["tag"], "label": r["label"], "state": "candidate" if kind == "candidates" else r["state"],
                           "main": r["main"], "sub": r["sub"], "how": r["how"], "cooc": cooc,
                           "artists": max(len(songs), sum(cooc.values())),      # gemerkt werden höchstens MAX_SONGS

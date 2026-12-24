@@ -77,7 +77,8 @@ OVERRIDE = {
     "Q112997482": ("Phonk", "Drift Phonk"),
 }
 # keine Anzeige / kein Abgleich (anstößige oder nichtssagende Bezeichnungen)
-SKIP_LABELS = {"lolicore", "music", "song", "instrumental", "remix", "cover version"}
+# „Urban contemporary“ ist ein Radioformat; mit seinem Zweitnamen „Hip-Hop/Rap“ stand es als Nische an fast jedem Rap-Song
+SKIP_LABELS = {"lolicore", "music", "song", "instrumental", "remix", "cover version", "urban contemporary"}
 
 _SMALL = {"and", "n", "of", "the", "in", "a", "de", "la", "do", "da", "du", "y", "e", "con", "à"}
 
