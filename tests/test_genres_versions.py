@@ -1,4 +1,5 @@
 """Genre-Erkennung (Breakcore & Co.), Slowed-/Sped-up-Erkennung."""
+from types import SimpleNamespace
 
 from tunebridge.genres import classify
 from tunebridge.recognize import variants
@@ -69,14 +70,15 @@ def test_normalize_keeps_words_containing_ft():
 
 
 def test_learn_new_genre_automatically(tmp_path, monkeypatch):
-    """Ein unbekannter Tag bei mehreren Songs desselben Genres wird automatisch gelernt (ohne LLM: ab 4 Songs)."""
+    """Ein unbekannter Tag bei mehreren Künstlern desselben Genres wird automatisch gelernt (ohne LLM: ab 4 Künstlern)."""
     from tunebridge import store
     from tunebridge.genres import learn
     from tunebridge.genres.classify import set_learned
     monkeypatch.setattr(store, "DB", tmp_path / "t.db")
     monkeypatch.setattr(learn, "_ask_llm", lambda label, cooc: None)          # LLM aus
-    # Hintergrund-Thread im Test direkt ausführen
-    monkeypatch.setattr(learn.threading, "Thread", lambda target, args, daemon: type("T", (), {"start": lambda s: target(*args)})())
+    # Hintergrund-Thread im Test direkt ausführen (nur hier ersetzen – andere Module starten beim Laden eigene)
+    monkeypatch.setattr(learn, "threading", SimpleNamespace(
+        Thread=lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args))))
     set_learned({})
 
     assert classify({"glorpwave": 60}).genre is None
@@ -84,9 +86,9 @@ def test_learn_new_genre_automatically(tmp_path, monkeypatch):
     from tunebridge.models import Track
     store.add_recognition("desktop", "shazam", 1, Track("Alt", ["X"], tags={"glorpwave": 60}), {"genre_source": "tags"})
     for i in range(3):
-        learn.observe(f"k{i}", {"glorpwave": 60, "rap": 80}, "Hip-Hop", ["glorpwave"])
-    assert learn.overview()["candidates"][0]["songs"] == 3          # noch zu wenig
-    learn.observe("k3", {"glorpwave": 60, "rap": 80}, "Hip-Hop", ["glorpwave"])
+        learn.observe(f"k{i}|lied", {"glorpwave": 60, "rap": 80}, "Hip-Hop", ["glorpwave"])
+    assert learn.overview()["candidates"][0]["artists"] == 3        # noch zu wenig
+    learn.observe("k3|lied", {"glorpwave": 60, "rap": 80}, "Hip-Hop", ["glorpwave"])
     ov = learn.overview()
     assert ov["learned"] and ov["learned"][0]["main"] == "Hip-Hop" and ov["learned"][0]["how"] == "auto"
     c = classify({"glorpwave": 60})
@@ -95,7 +97,7 @@ def test_learn_new_genre_automatically(tmp_path, monkeypatch):
 
     # uneinig -> bleibt Kandidat
     for i, g in enumerate(["House", "Techno", "House", "Pop"]):
-        learn.observe(f"m{i}", {"blubbcore": 50}, g, ["blubbcore"])
+        learn.observe(f"m{i}|lied", {"blubbcore": 50}, g, ["blubbcore"])
     assert any(d["tag"] == "blubbcore" for d in learn.overview()["candidates"])
 
     # Nutzer lehnt ab / ordnet zu

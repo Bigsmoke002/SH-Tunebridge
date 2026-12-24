@@ -19,10 +19,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..matching import normalize_ascii as normalize     # Genre-Begriffe sind lateinisch
-from .taxonomy import COMPANION_TAGS, FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, TAXONOMY, WEAK_TAGS
+from .taxonomy import (COMPANION_TAGS, FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, SMALL_STYLES, TAXONOMY,
+                       WEAK_TAGS)
 
 # Synonym -> (Hauptgenre|None, Subgenre|None, Nische|None)
-# 1. großer Katalog (Wikidata/MusicBrainz, ~6 400 Genres, scripts/build-genres.py)
+# 1. großer Katalog (Wikidata/MusicBrainz, ~6 400 Genres, scripts/build-genres.py) und kleine Stile, die dort fehlen
 # 2. darüber die handgepflegte Taxonomie – sie hat immer Vorrang
 _INDEX: dict[str, tuple[str | None, str | None, str | None]] = {}
 _CATALOG = Path(__file__).with_name("catalog.json")
@@ -33,12 +34,15 @@ if _CATALOG.exists():
     for _name, (_m, _s, _n) in _cat["genres"].items():
         _INDEX[_name] = (_m, _s, _n)
     del _cat
+for _name, (_m, _s) in SMALL_STYLES.items():
+    _INDEX[normalize(_name)] = (_m, _s, _name)
 for _main, _subs in TAXONOMY.items():
     for _sub, _aliases in _subs.items():
         for _alias in _aliases:
             _key = normalize(_alias)
             _niche = _INDEX.get(_key, (None, None, None))[2]
             _INDEX[_key] = (_main, None if _sub == "_" else _sub, _niche if _INDEX.get(_key, ("",))[0] == _main else None)
+_NICHES = {n for _, _, n in _INDEX.values() if n}
 _IGNORED = {normalize(t) for t in IGNORED_TAGS}
 _WEAK = {normalize(k): v for k, v in WEAK_TAGS.items()}
 _COMPANION = {normalize(t) for t in COMPANION_TAGS}
@@ -54,7 +58,8 @@ _NO_SUFFIX = {"wave", "dub", "140", "goa", "drift", "drill", "minimal", "garage"
 
 
 # selbst gelernte Genres (genres/learn.py) – werden beim ersten classify() aus der DB geladen
-_LEARNED: dict[str, tuple[str | None, str | None, str | None]] | None = None
+# Tag -> (Hauptgenre, Subgenre, Nische, Gewicht)
+_LEARNED: dict[str, tuple[str | None, str | None, str | None, float]] | None = None
 
 
 def set_learned(d: dict) -> None:
@@ -73,10 +78,15 @@ def _learned() -> dict:
     return _LEARNED
 
 
+def known_niche(name: str | None) -> bool:
+    """Kann diese Nische heute noch herauskommen – aus dem Katalog oder etwas Gelerntem? (Keine Nische ist auch in Ordnung.)"""
+    return not name or name in _NICHES or any(v[2] == name for v in _learned().values())
+
+
 def _lookup(key: str) -> tuple[tuple[str | None, str | None, str | None] | None, float]:
     lr = _learned()
     if key in lr:
-        return lr[key], 1.0
+        return lr[key][:3], lr[key][3]
     if key in _INDEX:
         return _INDEX[key], 1.0
     words = key.split()

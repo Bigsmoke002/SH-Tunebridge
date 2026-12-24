@@ -165,6 +165,15 @@ TAXONOMY: dict[str, dict[str, list[str]]] = {
     },
 }
 
+# Kleine Stile, die weder Wikidata noch MusicBrainz führen, bei Last.fm aber üblich sind – von Hand geprüft.
+# Name (erscheint als Nische) -> (Hauptgenre, Untergenre)
+SMALL_STYLES: dict[str, tuple[str, str | None]] = {
+    "Trench": ("Dubstep", "Riddim"),      # anderer Name für Riddim
+    "Vomitstep": ("Dubstep", None),       # Snails
+    "Gorestep": ("Dubstep", None),        # Borgore
+    "Trapstep": ("Dubstep", None),        # Dubstep mit Trap-Rhythmus
+}
+
 # Nischen-Genres, die fast immer zusammen mit einem breiten „Eltern“-Genre getaggt werden
 # (Breakcore mit Drum & Bass/Jungle, Phonk mit Hip-Hop/Trap …). Ohne Bonus gewinnt sonst
 # das breite Genre, obwohl das Nischen-Tag die eigentliche Aussage ist.

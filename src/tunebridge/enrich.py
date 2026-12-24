@@ -447,9 +447,8 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
 
     # unbekannte Tags merken -> daraus lernt die App neue Genres (nur lokal)
     try:
-        from . import store
         from .genres import learn
-        learn.observe(store.track_key(track), tags, track.genre, classify(tags, hint).unmatched)
+        learn.observe(learn.song_key((track.artists or [""])[0], track.title), tags, track.genre, classify(tags, hint).unmatched)
     except Exception as e:
         dbg.error("genre-lernen", "Tags konnten nicht gemerkt werden", e)
 

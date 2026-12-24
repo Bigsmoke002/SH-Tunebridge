@@ -4450,15 +4450,15 @@ const Genres = {
     const main = $("#main"), y = main.scrollTop, was = Object.fromEntries($$("details", box).map(x => [x.id, x.open])), shown = id => Math.max(40, $$(`#${id} .gt-row`, box).length);
     const n1 = shown("gtL"), n2 = shown("gtC"), cat = d.catalog || {}, num = v => (v || 0).toLocaleString("de-DE"), fams = Object.keys(d.families);
     const top = c => Object.entries(c || {}).sort((a, b) => b[1] - a[1]), cooc = c => top(c).slice(0, 3).map(([g, k]) => `${esc(g)} ${k}×`).join(", ");
-    const learned = t => `<div class="gt-row" data-tag="${esc(t.tag)}"><div><b>${esc(t.label)}</b><small>${t.how === "manuell" ? "Von dir zugeordnet" : `Aus ${nSongs(t.songs)} gelernt`}</small></div>${genreChip(t.main, t.sub)}
+    const learned = t => `<div class="gt-row" data-tag="${esc(t.tag)}"><div><b>${esc(t.label)}</b><small>${t.how === "manuell" ? "Von dir zugeordnet" : `Bei ${t.artists} Künstlern gelernt`}</small></div>${genreChip(t.main, t.sub)}
       <button class="icon-btn" data-act="more" aria-label="Mehr zu ${esc(t.label)}" title="Mehr" aria-haspopup="menu" aria-expanded="false">${icon("chevron")}</button></div>`;
     const cand = t => { const best = top(t.cooc)[0]?.[0] || fams[0];
-      return `<div class="gt-row" data-tag="${esc(t.tag)}"><div><b>${esc(t.label)}</b><small>${t.songs} von ${d.min_songs} Songs${top(t.cooc).length ? `, bisher bei ${cooc(t.cooc)}` : ""}</small></div>
+      return `<div class="gt-row" data-tag="${esc(t.tag)}"><div><b>${esc(t.label)}</b><small>${nOf(t.artists, "Künstler", "Künstler")}${top(t.cooc).length ? `, bisher bei ${cooc(t.cooc)}` : ""}</small></div>
       <select class="select select--sm" data-fam aria-label="Hauptgenre für ${esc(t.label)}">${fams.map(f => `<option ${f === best ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>
       <div class="btn-row"><button class="btn btn--sm" data-act="accept">Ist ein Genre</button><button class="btn btn--sm btn--ghost" data-act="reject">Kein Genre</button></div></div>`; };
     box.innerHTML = `<div class="card opts">${optR("Alle gespeicherten Songs neu einordnen", `Die App kennt ${num(cat.total)} Genres aus freien Katalogen (Wikidata, MusicBrainz) und ${num(d.curated.aliases)} von Hand gepflegte Namen in ${d.curated.families} Familien`, `<button class="btn" id="gtReclass">${icon("repeat")}Neu einordnen</button>`)}</div>
       ${d.learned.length ? fold("Selbst gelernt", "Automatisch übernommen oder von dir zugeordnet", `<div id="gtL"></div>`, { n: d.learned.length, id: "gtFL", open: was.gtFL }) : ""}
-      ${d.candidates.length ? fold("In Beobachtung", `Ab ${d.min_songs} Songs mit eindeutigem Genre übernimmt die App sie von selbst`, `<div id="gtC"></div>`, { n: d.candidates.length, id: "gtFC", open: was.gtFC })
+      ${d.candidates.length ? fold("In Beobachtung", `Von selbst übernimmt die App nur, was ${d.ai ? "die KI für ein Genre hält" : "nach einem Genre klingt"} und bei ${d.min_artists} Künstlern zum selben Hauptgenre passt. Über den Rest entscheidest du`, `<div id="gtC"></div>`, { n: d.candidates.length, id: "gtFC", open: was.gtFC })
         : `<p class="note">Noch keine unbekannten Tags beobachtet. Haben Songs Tags, die kein bekanntes Genre sind, stehen sie hier.</p>`}
       ${d.rejected.length ? fold("Verworfen", "Das sind keine Genres. Ein Klick holt einen Eintrag zurück", `<div class="gt-chips">${d.rejected.slice(0, 200).map(t => `<button class="chip" data-reset="${esc(t.tag)}" title="Zurück in Beobachtung">${esc(t.label)}</button>`).join("")}</div>`, { n: d.rejected.length, id: "gtFR", open: was.gtFR }) : ""}`;
     hydrateIcons(box);
@@ -4468,7 +4468,7 @@ const Genres = {
     const send = async body => { try { await api("/api/genres/term", { method: "POST", body }); } catch (e) { return toast(e.message, "err"); } this.render(box); };
     $("#gtReclass", box).onclick = async e => {
       const b = e.currentTarget; b.disabled = true;
-      try { const r = await api("/api/genres/reclassify", { method: "POST" }); toast(`${r.changed} von ${nSongs(r.total)} neu eingeordnet`); refreshMeta(); } catch (err) { toast(err.message, "err"); }
+      try { const r = await api("/api/genres/reclassify", { method: "POST" }); toast(`${r.changed} von ${nSongs(r.total)} neu eingeordnet`); refreshMeta(); this.render(box); } catch (err) { toast(err.message, "err"); }
       b.disabled = false;
     };
     box.onclick = e => {

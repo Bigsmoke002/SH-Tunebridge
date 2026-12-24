@@ -15,6 +15,15 @@ Der Updater installiert nur signierte Versionen.
   174 BPM). Geprüft an 1 109 Songs mit Tempo-Angabe von Deezer, ohne das Genre zu kennen: 96 statt 78 % richtig, bei
   Drum & Bass 99 statt 70 % (halbes oder doppeltes Tempo zählt als richtig). Unpassende ältere Messwerte misst die App
   beim nächsten Gebrauch einmal nach.
+- **Dazulernen: Nur Genres werden zu Genres.** Die App hatte sich aus den Last.fm-Tags auch Begriffe wie „Deezer“,
+  „Texas“ oder „Billboard Hot 100“ als Genre gemerkt und bei Songs angezeigt. Es zählt jetzt nicht mehr, bei wie vielen
+  Songs ein Begriff vorkommt, sondern bei wie vielen Künstlern. Von selbst übernimmt die App nur, was wie ein Genre
+  klingt („Chill House“) und bei vier Künstlern zum selben Hauptgenre passt; mit eingeschalteter KI genügen drei, wenn
+  sie den Begriff für ein Genre hält. Länder und Künstlernamen bleiben außen vor. Über alles andere entscheidest du
+  unter *Einstellungen › Gelernte Genres*.
+- **Schon gelernte Nicht-Genres zählen nicht mehr.** Was du selbst zugeordnet oder verworfen hast, bleibt. Aus deinen
+  Songs verschwinden unsinnige Angaben wie „Deezer“ erst, wenn du auf „Neu einordnen“ klickst.
+- **Neu bekannt:** die Dubstep-Stile Trench, Trapstep, Vomitstep und Gorestep.
 
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede

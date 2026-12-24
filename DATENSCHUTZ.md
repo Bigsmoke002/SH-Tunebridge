@@ -71,8 +71,9 @@ Automatisch gesendet wird nur, was nach deiner Einwilligung entsteht (etwa alle 
 - Importierte Datenexporte (Spotify, YouTube, Apple Music, Shazam): nur Playlist-Namen und Songs (Titel, Künstler, Album,
   ISRC/Video-ID) – „Import löschen“ entfernt sie sofort; die hochgeladene Datei selbst wird nicht gespeichert
 - Deine Genre-Einordnungen (Song → Genre, Herkunft) und – wenn erlaubt – die geladene Gemeinschafts-Genre-Datenbank
-- Selbst gelernte Genres: unbekannte Last.fm-Tags deiner Songs und wie oft sie vorkamen. „Vorschlagen“
-  öffnet nur ein GitHub-Issue mit dem Genre-Namen (ohne deine Songs) – abschicken musst du es selbst.
+- Selbst gelernte Genres: unbekannte Last.fm-Tags deiner Songs und bei welchen Songs sie vorkamen (Künstler und Titel,
+  je Künstler einer, höchstens 30). „Vorschlagen“ öffnet nur ein GitHub-Issue mit dem Genre-Namen (ohne deine Songs) –
+  abschicken musst du es selbst.
 
 **Aufnahmen werden nie gespeichert.** Der Ausschnitt (6–20 s) liegt nur während der Erkennung als
 temporäre Datei vor und wird danach sofort gelöscht. Stille wird gar nicht erst verschickt.

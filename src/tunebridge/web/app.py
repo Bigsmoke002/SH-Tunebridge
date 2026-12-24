@@ -85,10 +85,15 @@ def _discord_song(track: Track, extra: dict) -> None:
 @app.on_event("startup")
 async def _songcache_backfill():
     from .. import songcache
+    from ..genres import learn
     try:
         await asyncio.to_thread(songcache.backfill)
     except Exception as e:
         dbg.error("speicher", "Übernahme aus dem Verlauf fehlgeschlagen", e)
+    try:
+        await asyncio.to_thread(learn.upgrade)
+    except Exception as e:
+        dbg.error("genre-lernen", "Gelernte Genres nicht geprüft", e)
 
 
 @app.on_event("startup")
