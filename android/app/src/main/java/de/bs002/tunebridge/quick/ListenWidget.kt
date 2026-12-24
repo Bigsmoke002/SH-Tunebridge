@@ -27,9 +27,9 @@ class ListenWidget : AppWidgetProvider() {
             setTextViewText(R.id.w_last, last?.let { "${it.title} · ${it.artist}" } ?: "Noch nichts erkannt")
         }
 
-        /** Nach einer Erkennung: „Zuletzt“ im Widget auffrischen (nichts passiert, wenn keins platziert ist). */
+        /** Letzten Song im Widget auffrischen: nach Erkennen, Löschen und „Rückgängig“ (nichts passiert, wenn keins platziert ist). */
         fun refresh(ctx: Context) {
-            val mgr = AppWidgetManager.getInstance(ctx)
+            val mgr = AppWidgetManager.getInstance(ctx) ?: return        // Geräte ohne Widgets
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, ListenWidget::class.java))
             if (ids.isNotEmpty()) ids.forEach { mgr.updateAppWidget(it, views(ctx)) }
         }

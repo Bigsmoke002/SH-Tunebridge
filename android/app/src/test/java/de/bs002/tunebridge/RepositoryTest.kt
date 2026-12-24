@@ -53,6 +53,24 @@ class RepositoryTest {
         assertTrue(all.single { it.uid == rec.uid }.favorite)
     }
 
+    /** Der Nutzer löscht einen Song, während der Verlauf nach einem Abgleich neu lädt: Der Song darf nicht wieder auftauchen. */
+    @Test
+    fun deletedSongDoesNotComeBack() {
+        repo.restoreBackup(backup(3000))
+        val songs = List(12) { repo.add(Track("Weg $it", listOf("Wer")), "test", none) }
+        val back = songs.filterIndexed { i, rec ->
+            Thread.sleep(100)                                     // das vorige Laden ist fertig
+            repo.refresh()
+            Thread.sleep(i.toLong())                              // mal am Anfang, mal mitten im Laden
+            repo.delete(rec.uid)
+            Thread.sleep(100)
+            val until = System.nanoTime() + 2_000_000_000
+            while (repo.history.value.any { it.uid == rec.uid } && System.nanoTime() < until) Thread.sleep(20)
+            repo.history.value.any { it.uid == rec.uid }
+        }
+        assertEquals("wieder da", emptyList<String>(), back.map { it.track.title })
+    }
+
     /** Was gleichzeitig geschrieben wird, muss trotzdem vollständig beim PC ankommen – der merkt sich nur, bis wohin er alles hat. */
     @Test
     fun everyChangeReachesThePc() {

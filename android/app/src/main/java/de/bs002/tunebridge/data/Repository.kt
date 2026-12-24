@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
 import androidx.core.database.sqlite.transaction
+import de.bs002.tunebridge.quick.ListenWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -271,9 +272,10 @@ class Repository(private val db: Db, private val context: android.content.Contex
         return n
     }
 
-    /** Zuletzt erkannter Song – auch direkt nach dem Start, wenn der Verlauf noch nicht geladen ist (Widget). */
-    fun latest(): Track? = _history.value.firstOrNull()?.track
-        ?: db.readableDatabase.rawQuery("SELECT track FROM recognitions WHERE deleted=0 ORDER BY ts DESC LIMIT 1", null).use { c ->
+    /** Zuletzt erkannter Song (Widget). Immer aus der Datenbank: Der Verlauf im Speicher ist nach dem Start noch leer und
+     *  kann beim Neuladen kurz hinterherhinken. */
+    fun latest(): Track? =
+        db.readableDatabase.rawQuery("SELECT track FROM recognitions WHERE deleted=0 ORDER BY ts DESC LIMIT 1", null).use { c ->
             if (c.moveToFirst()) runCatching { json.decodeFromString<Track>(c.getString(0)) }.getOrNull() else null
         }
 
@@ -330,6 +332,8 @@ class Repository(private val db: Db, private val context: android.content.Contex
             }
             w.setTransactionSuccessful()
         } finally { w.endTransaction() }
+        reload(H)                           // ein Neuladen, das vor dem Löschen begann, brächte die Songs sonst zurück
+        ListenWidget.refresh(context)       // gelöscht heißt auch: weg vom Startbildschirm
         return gone
     }
 
@@ -348,6 +352,7 @@ class Repository(private val db: Db, private val context: android.content.Contex
         val back = recs.map { it.uid }.toSet()
         _history.value = (_history.value.filterNot { it.uid in back } + recs).sortedByDescending { it.ts }
         reload(H)
+        ListenWidget.refresh(context)
     }
 
     /** Gelöschte Einträge endgültig entfernen, sobald jeder gekoppelte PC die Löschung bekommen hat. */

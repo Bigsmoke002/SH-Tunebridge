@@ -347,7 +347,8 @@ und wer sie sieht, bestimmst du. „Wiederherstellen“ liest nur die Datei, die
 
 **Schnellzugriffe:** Kachel in den Schnelleinstellungen, Startbildschirm-Widget und App-Verknüpfungen
 („Erkennen“, „Handy-Ton“) öffnen nur die App und starten das Erkennen wie ein Tipp auf den Kreis – mit denselben
-Hinweisen und Rückfragen. Das Widget zeigt den letzten Treffer, gespeichert nur auf dem Handy.
+Hinweisen und Rückfragen. Das Widget zeigt den letzten Treffer, gespeichert nur auf dem Handy. Löschst du ihn aus dem
+Verlauf, verschwindet er sofort auch dort.
 
 **Updates (Standard: aus):** Ist „Automatisch nach Updates suchen“ an (Willkommen oder Mehr › Über), fragt die App
 höchstens einmal am Tag beim Öffnen bei GitHub (`api.github.com`, Microsoft) nach neuen Versionen; von Hand geht das
