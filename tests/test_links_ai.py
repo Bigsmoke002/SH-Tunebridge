@@ -141,8 +141,9 @@ def test_apple_and_youtube_public_playlists_without_login(monkeypatch):
     ld = {"@type": "MusicPlaylist", "name": "Today's Hits"}
     ser = [{"items": [
         {"title": "Song A", "artistName": "Artist 1 & Artist 2", "duration": 180000,
+         "subtitleLinks": [{"title": "Artist 1"}, {"title": "Artist 2"}],
          "contentDescriptor": {"kind": "song", "identifiers": {"storeAdamID": "111"}}},
-        {"title": "Song B", "artistName": "Artist 3", "duration": 200000,
+        {"title": "Song B", "artistName": "Artist 3", "duration": 200000, "subtitleLinks": [{"title": "Artist 3"}],
          "contentDescriptor": {"kind": "song", "identifiers": {"storeAdamID": "222"}}},
     ]}]
     apple_html = (f'<script type="application/ld+json">{json.dumps(ld)}</script>'

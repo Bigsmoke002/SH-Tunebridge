@@ -58,9 +58,32 @@ def _col(header: list[str], kind: str) -> int | None:
     return None
 
 
+# Künstler-Angaben. „&“ trennt nie: „Chase & Status“ ist EIN Künstler, und Listen schreiben alle mit Komma oder Semikolon.
+# Kommas stehen auch in Namen. Exportify maskiert sie („Earth\, Wind & Fire, Gast“), andere Programme nicht – „Drake,
+# The Weeknd“ sind zwei, „Tyler, The Creator“ ist einer. Dafür kennt der Import die bekanntesten Namen.
+# Was hier getrennt wird, steckt in der Song-Kennung: Änderungen auch in store.old_import_keys bedenken.
+_FEAT = r"\sfeat\.?\s|\sft\.?\s"
+_LIST = re.compile(rf"\s*(?:;|(?<!\\),(?=\s*\S)(?!(?<=\d,)\d)|{_FEAT})\s*")       # „10,000 Maniacs“ bleibt ganz
+_AND = r"\s(?:&|and)\s"
+_COMMA_NAME = re.compile(
+    r"(?<!\w)(?:Tyler, The Creator|Black Country, New Road|Earth, Wind{0}Fire|Emerson, Lake{0}Palmer|Blood, Sweat{0}Tears|"
+    r"Peter, Paul{0}Mary|Crosby, Stills(?:{0}Nash|, Nash{0}Young)|Medeski, Martin{0}Wood|The Good, The Bad{0}The Queen|"
+    r"Dave Dee, Dozy, Beaky, Mick{0}Tich)(?!\w)|,(?=\s*[JS]r\.?\s*(?:$|[;,&]|f(?:ea)?t\b))".format(_AND), re.I)
+
+
+def _names(parts: list[str]) -> list[str]:
+    return [p for p in (x.replace("\\,", ",").strip() for x in parts) if p]
+
+
 def _split_artists(s: str) -> list[str]:
-    parts = [p.strip() for p in re.split(r"\s*(?:;|,(?=\s*\S)|\s&\s|\sfeat\.?\s|\sft\.?\s)\s*", s or "") if p.strip()]
-    return parts or ([s.strip()] if s and s.strip() else [])
+    """Tabellen und .m3u: „Travis Scott, Drake“ -> zwei Künstler."""
+    return _names(_LIST.split(_COMMA_NAME.sub(lambda m: m[0].replace(",", "\\,"), s or "")))
+
+
+def _as_written(s: str) -> list[str]:
+    """Apple Music, iTunes und Shazam schreiben alle in einem Stück („HUGEL, Topic & Arash“) und nicht dazu, was davon
+    ein Name ist („Tyler, The Creator“). Deshalb bleibt es zusammen – nachgeschlagen wird mit versions.look_up_acts."""
+    return _names(re.split(rf"\s*(?:;|{_FEAT})\s*", s or ""))
 
 
 def _rows(text: str, delimiter: str | None = None) -> list[list[str]]:
@@ -72,7 +95,7 @@ def _rows(text: str, delimiter: str | None = None) -> list[list[str]]:
     return [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if any(c.strip() for c in r)]
 
 
-def _table(rows: list[list[str]]) -> list[Track]:
+def _table(rows: list[list[str]], artists=_split_artists) -> list[Track]:
     if not rows:
         return []
     header, body = rows[0], rows[1:]
@@ -85,7 +108,7 @@ def _table(rows: list[list[str]]) -> list[Track]:
         if not get(ti):
             continue
         dur = get(ms)
-        out.append(Track(title=get(ti), artists=_split_artists(get(ai)), album=get(al) or None,
+        out.append(Track(title=get(ti), artists=artists(get(ai)), album=get(al) or None,
                          isrc=get(isrc) or None, duration_ms=int(float(dur)) if re.fullmatch(r"\d+(\.\d+)?", dur) else None))
     return out
 
@@ -118,7 +141,7 @@ def _plist(data: bytes) -> tuple[str, list[Track]]:
         t = tracks.get(tid)
         if not t or not t.get("Name"):
             continue
-        out.append(Track(title=t["Name"], artists=_split_artists(t.get("Artist", "")), album=t.get("Album"),
+        out.append(Track(title=t["Name"], artists=_as_written(t.get("Artist", "")), album=t.get("Album"),
                          duration_ms=t.get("Total Time")))
     name = (lists[0].get("Name") if lists else None) or "Apple-Music-Playlist"
     return name, out
@@ -151,7 +174,7 @@ def parse(filename: str, data: bytes) -> tuple[str, list[Track]]:
         if ext in (".m3u", ".m3u8") or text.lstrip().startswith("#EXTM3U"):
             tracks = _m3u(text)
         elif ext == ".txt" and "\t" in text.split("\n", 1)[0]:
-            tracks = _table(_rows(text, "\t"))       # Apple Music / iTunes „Textdatei“
+            tracks = _table(_rows(text, "\t"), _as_written)       # Apple Music / iTunes „Textdatei“
         else:
             rows = _rows(text)
             if not rows:

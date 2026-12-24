@@ -44,11 +44,9 @@ class ExportError(ValueError):
 
 
 # ------------------------------------------------------------------ Erkennen
-def _t(title: str, artists, album: str | None = None, isrc: str | None = None, ids: dict | None = None,
+def _t(title: str, artists: list[str], album: str | None = None, isrc: str | None = None, ids: dict | None = None,
        ms=None) -> Track | None:
     title = (title or "").strip()
-    if isinstance(artists, str):
-        artists = playlistfile._split_artists(artists)
     artists = [a.strip() for a in artists or [] if a and a.strip()]
     if not title:
         return None
@@ -63,16 +61,17 @@ def _spotify_id(uri: str | None) -> dict:
 
 def _spotify_item(it: dict) -> Track | None:
     """Ein Eintrag aus Playlist*.json ({track:{trackName, artistName, albumName, trackUri}}) oder YourLibrary.json
-    ({artist, album, track, uri}). Podcasts, Hörbücher und lokale Dateien ohne Titel werden übersprungen."""
+    ({artist, album, track, uri}). Podcasts, Hörbücher und lokale Dateien ohne Titel werden übersprungen.
+    Spotify nennt hier genau einen Künstler – also nie zerlegen („Chase & Status“, „Tyler, The Creator“)."""
     tr = it.get("track") if isinstance(it.get("track"), dict) else None
     if tr:
-        return _t(tr.get("trackName") or tr.get("name"), tr.get("artistName") or tr.get("artist"),
+        return _t(tr.get("trackName") or tr.get("name"), [tr.get("artistName") or tr.get("artist")],
                   tr.get("albumName") or tr.get("album"), ids=_spotify_id(tr.get("trackUri") or tr.get("uri")))
     if isinstance(it.get("localTrack"), dict):
         lt = it["localTrack"]
-        return _t(lt.get("trackName") or lt.get("name"), lt.get("artistName") or lt.get("artist"), lt.get("albumName"))
+        return _t(lt.get("trackName") or lt.get("name"), [lt.get("artistName") or lt.get("artist")], lt.get("albumName"))
     if isinstance(it.get("track"), str):
-        return _t(it["track"], it.get("artist"), it.get("album"), ids=_spotify_id(it.get("uri")))
+        return _t(it["track"], [it.get("artist")], it.get("album"), ids=_spotify_id(it.get("uri")))
     return None
 
 
@@ -154,7 +153,7 @@ def _shazam_csv(text: str, out: dict) -> bool:
     scans = []
     for r in rows[start + 1:]:
         g = (lambda i: r[i].strip() if i is not None and i < len(r) else "")
-        t = _t(g(ti), g(ai))
+        t = _t(g(ti), playlistfile._as_written(g(ai)))
         if t:
             m = re.search(r"/track/(\d+)", g(ui))
             if (key := g(ki) or (m and m[1])):
@@ -195,7 +194,7 @@ def _apple_library(data: bytes, out: dict) -> bool:
 
     def tr(tid):
         t = tracks.get(str(tid)) or {}
-        return _t(t.get("Name"), t.get("Artist", ""), t.get("Album"), ms=t.get("Total Time"))
+        return _t(t.get("Name"), playlistfile._as_written(t.get("Artist", "")), t.get("Album"), ms=t.get("Total Time"))
     for p in pl.get("Playlists") or []:
         # Systemlisten (Mediathek, Musik, Ordner, intelligente Standardlisten) überspringen
         if p.get("Master") or p.get("Distinguished Kind") or p.get("Folder") or p.get("Visible") is False:
