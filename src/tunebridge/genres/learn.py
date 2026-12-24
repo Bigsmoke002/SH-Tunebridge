@@ -240,35 +240,52 @@ def overview() -> dict:
 def reclassify(only_tag: str | None = None) -> dict:
     """Genre aller gespeicherten Songs aus ihren gespeicherten Tags neu berechnen (ohne Netz).
     Reihenfolge wie beim Erkennen: eigene Einordnung bzw. Gemeinschafts-Datenbank geht vor. Schätzungen per
-    BPM/LLM bleiben, wenn die Tags weiterhin nichts hergeben."""
+    BPM/LLM bleiben, wenn die Tags weiterhin nichts hergeben.
+    Der Knopf „Neu einordnen“ (ohne only_tag) erfasst auch Playlist-Einträge ohne eigene Tags – die stehen im
+    Song-Speicher – und den Song-Speicher selbst. Nach dem Dazulernen (only_tag) bleibt beides, wie es ist:
+    Die Bibliothek wird nur auf Knopfdruck neu eingeordnet."""
     from .. import debuglog as dbg
     from .. import genredb, store
 
     own = genredb.own_index()
     origin = store.song_origins()        # Playlist-Einträge merken sich nicht, woher ihr Genre kam – der Song-Speicher schon
+    moves, songs = ({}, []) if only_tag else _song_moves(own)
 
     def upd(track: dict, extra: dict | None) -> bool:
         tags = track.get("tags") or {}
         if only_tag and only_tag not in {normalize(t) for t in tags}:
             return False
         t = store.track_of(track)
+        keys = genredb.keys_of(t.artists, t.title, t.isrc)
         if extra is None:
-            extra = next((dict(origin[k]) for k in genredb.keys_of(t.artists, t.title, t.isrc) if k in origin), None)
+            extra = next((dict(origin[k]) for k in keys if k in origin), None)
         old = (t.genre, t.subgenre, t.niche)
         if genredb.apply(t, extra if extra is not None else {}, own):
             track["genre"], track["subgenre"], track["niche"] = t.genre, t.subgenre, t.niche
             return (t.genre, t.subgenre, t.niche) != old
-        return reapply(track, extra)
+        if tags:
+            return reapply(track, extra)
+        new = next((moves[k][old[:2]] for k in keys if old[:2] in moves.get(k, ())), None)
+        if new:
+            track["genre"], track["subgenre"], track["niche"] = new
+        return bool(new)
 
-    changed = total = 0
+    done: dict[str, bool] = {}           # Song -> geändert? (jeder zählt einmal, auch wenn er in mehreren Playlists steht)
+
+    def run(track: dict, extra: dict | None) -> bool:
+        hit = upd(track, extra)
+        key = store.track_key(store.track_of(track))
+        done[key] = done.get(key, False) or hit
+        return hit
+
     for r in store.all_recognitions():
-        total += 1
-        if upd(r["track"], r["extra"]):
+        if run(r["track"], r["extra"]):
             store.update_recognition(r["id"], r["track"], r["extra"])
-            changed += 1
     for e in store.all_entries():
-        if upd(e["track"], None):
+        if run(e["track"], None):
             store.update_entry(e["id"], e["track"])
+    store.update_song_genres(songs)
+    changed, total = sum(done.values()), len(done)
     dbg.event("genre-lernen", "Neu bestimmt", tag=only_tag, geändert=changed, gesamt=total)
     return {"changed": changed, "total": total}
 
@@ -276,31 +293,63 @@ def reclassify(only_tag: str | None = None) -> dict:
 _FIXED = ("eigene Einordnung", "Gemeinschafts-Datenbank")     # Herkunft, die nie automatisch überschrieben wird
 
 
+def _song_moves(own: dict[str, dict]) -> tuple[dict[str, dict], list[tuple]]:
+    """Song-Speicher neu berechnen -> (Umzüge für Einträge ohne eigene Tags, Zeilen für store.update_song_genres).
+    Umzüge: Schlüssel -> {bisheriges (Genre, Subgenre): neues samt Nische}. Ein Eintrag zieht nur mit, wenn er noch das
+    Genre trägt, das die App bestimmt hatte – jedes andere stammt von Hand oder aus der KI-Prüfung und bleibt.
+    Ändert sich nur die Nische, bleibt alles, wie es ist."""
+    from .. import store
+
+    moves: dict[str, dict] = {}
+    rows = []
+    for key, track, extra in store.tagged_songs():
+        if key in own or not (v := _verdict(track, extra)):
+            continue
+        new, c = v
+        was = {(track.get("genre"), track.get("subgenre"))}
+        if new[:2] not in was:
+            _put(track, extra, new, c)
+            rows.append((*new, extra.get("confidence"), extra.get("genre_source"), key))
+        if c.companion:                  # Song inzwischen frisch nachgeschlagen, der Eintrag heißt noch „Jungle“?
+            was.add((c.genre, c.companion))
+        for genre in was - {new[:2]}:
+            moves.setdefault(key, {})[genre] = new
+    return moves, rows
+
+
 def reapply(track: dict, extra: dict | None) -> bool:
     """Genre eines gespeicherten Songs aus seinen Tags neu berechnen (offline). True = geändert.
     extra=None: Herkunft des bisherigen Genres unbekannt."""
+    if not (v := _verdict(track, extra)) or v[0] == (track.get("genre"), track.get("subgenre"), track.get("niche")):
+        return False
+    _put(track, extra, *v)
+    return True
+
+
+def _verdict(track: dict, extra: dict | None):
+    """Was die Tags heute ergeben: ((Genre, Subgenre, Nische), Classification). None = das bisherige Genre gilt weiter."""
     from .classify import classify
 
-    if (extra or {}).get("genre_source") in _FIXED:
-        return False
+    source = (extra or {}).get("genre_source")
+    if source in _FIXED:
+        return None
     # mit demselben Song-Genre der Dienste wie bei der Online-Bestimmung – sonst kippt das Ergebnis offline
     c = classify(track.get("tags") or {}, (extra or {}).get("genre_hint"))
     if not c.genre and not c.niche:
-        return False
-    if c.confidence <= 0.2 and track.get("genre") and (extra is None or extra.get("genre_source") in ("bpm", "llm_genre")):
-        return False   # nur grobe Tags -> bessere Schätzung (Tempo/LLM) bzw. Genre unbekannter Herkunft nicht überschreiben
-    old = (track.get("genre"), track.get("subgenre"), track.get("niche"))
-    sub = c.subgenre
-    if not sub and (not c.genre or (old[0] == c.genre and (extra is None or extra.get("genre_source") == "llm"))):
-        sub = old[1]   # Tags sagen nichts zum Subgenre -> vom LLM (oder unbekannt woher) bestimmtes behalten
-    new = (c.genre or old[0], sub, c.niche)
-    if new == old:
-        return False
-    if new[2] and normalize(new[2]) in {normalize(a) for a in track.get("artists") or []}:
-        new = (new[0], new[1], None)            # Künstlername als Tag ist kein Genre
+        return None
+    genre, sub, niche = track.get("genre"), c.subgenre, c.niche
+    if c.confidence <= 0.2 and genre and (extra is None or source in ("bpm", "llm_genre")):
+        return None    # nur grobe Tags -> bessere Schätzung (Tempo/LLM) bzw. Genre unbekannter Herkunft nicht überschreiben
+    if not sub and (not c.genre or (genre == c.genre and (extra is None or source == "llm"))):
+        sub = track.get("subgenre")   # Tags sagen nichts zum Subgenre -> vom LLM (oder unbekannt woher) bestimmtes behalten
+    if niche and normalize(niche) in {normalize(a) for a in track.get("artists") or []}:
+        niche = None                  # Künstlername als Tag ist kein Genre
+    return (c.genre or genre, sub, niche), c
+
+
+def _put(track: dict, extra: dict | None, new: tuple, c) -> None:
     track["genre"], track["subgenre"], track["niche"] = new
     if extra is not None and c.genre:
         extra["confidence"] = c.confidence
         if extra.get("genre_source") in ("bpm", "llm_genre", None):
             extra["genre_source"] = "tags"
-    return True

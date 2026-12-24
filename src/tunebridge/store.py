@@ -622,6 +622,21 @@ def song_origins() -> dict[str, dict]:
     return {r["key"]: {"genre_source": r["s"], "genre_hint": r["h"]} for r in rows}
 
 
+def tagged_songs():
+    """Songs mit Tags aus dem Song-Speicher, einer nach dem anderen: (Schlüssel, Song, Zusatzangaben).
+    Alle auf einmal bräuchten bei großen Bibliotheken mehrere hundert MB Arbeitsspeicher."""
+    with _conn() as c:
+        for r in c.execute("SELECT key, track, extra FROM songs WHERE json_extract(track,'$.tags') NOT IN ('{}','null')"):
+            yield r["key"], json.loads(r["track"]), json.loads(r["extra"] or "{}")
+
+
+def update_song_genres(rows: list[tuple]) -> None:
+    """[(Genre, Subgenre, Nische, Sicherheit, Herkunft, Schlüssel)] – alles andere bleibt, auch Alter und Nutzung."""
+    with _conn() as c:
+        c.executemany("UPDATE songs SET track=json_set(track,'$.genre',?,'$.subgenre',?,'$.niche',?), "
+                      "extra=json_set(extra,'$.confidence',?,'$.genre_source',?) WHERE key=?", rows)
+
+
 def song_put(keys: list[str], track: dict, extra: dict) -> None:
     t, x, now = json.dumps(track, ensure_ascii=False), json.dumps(extra, ensure_ascii=False), time.time()
     with _conn() as c:

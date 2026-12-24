@@ -176,6 +176,11 @@ PRIORITY: dict[str, float] = {
 # („chill“ bei Kavinsky – Nightcall ist kein Ambient)
 WEAK_TAGS: dict[str, float] = {"chill": 0.35, "dreamy": 0.5, "atmospheric": 0.5}
 
+# Tags, die eine Unterart nennen, meist aber nur Beiwort zum Hauptgenre sind: „jungle“ steht bei Last.fm und MusicBrainz
+# fast überall neben „drum and bass“ (Netsky, Pendulum, Monrroe …). So ein Tag bestimmt das Untergenre nur, wenn es –
+# zusammen mit eindeutigen Namen derselben Unterart wie „ragga jungle“ – stärker ist als das Hauptgenre-Tag daneben.
+COMPANION_TAGS = {"jungle"}
+
 # „trap“ ist doppeldeutig: mit Rap-Tags ist es Rap-Trap (Hip-Hop), sonst EDM-Trap
 HIPHOP_SIGNALS = {"rap", "hip hop", "hip-hop", "hiphop", "hip-hop/rap", "hip hop/rap", "rap/hip hop", "pop rap",
                   "trap rap", "southern hip hop", "gangsta rap", "cloud rap"}

@@ -3,6 +3,15 @@
 Alle Versionen sind mit dem Release-Schlüssel signiert (siehe `src/tunebridge/release_signers`).
 Der Updater installiert nur signierte Versionen.
 
+## Unveröffentlicht (0.15.0)
+- **Drum & Bass: „Jungle“ nur noch mit deutlichem Hinweis.** Das Tag „jungle“ steht in den Musikdatenbanken fast überall
+  als Beiwort neben „drum and bass“; Songs wie Netsky – Rio oder Pendulum – Tarantula galten deshalb als Jungle. Es zählt
+  jetzt nur noch, wenn es stärker ist als „drum and bass“ oder eine eindeutige Unterart wie „ragga jungle“ den Ausschlag
+  gibt. Sonst gilt die besser passende Unterart (z. B. Liquid oder Jump Up) oder einfach „Drum & Bass“.
+- **„Neu einordnen“ wirkt jetzt auch auf Songs in Playlists** (*Einstellungen › Gelernte Genres*). Bisher erreichte der
+  Knopf sie meist nicht. Er ändert nur die Genre-Angabe: Songs bleiben in ihren Playlists, von Hand festgelegte Genres
+  bleiben unverändert, und ohne Klick wird nichts neu eingeordnet.
+
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede
   geöffnete Song-Seite den Player des Anbieters und hielt dabei die laufende Hörprobe an. Jetzt hält nur noch ein

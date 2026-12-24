@@ -7,7 +7,9 @@ Ablauf
   1. exakte Tag-Treffer im Genre-Baum (volles Gewicht)
   2. Tags, die auf ein bekanntes Genre *enden* („emo breakcore“, „russian phonk“) – 60 % Gewicht
   3. Nischen-Genres bekommen einen Bonus (siehe taxonomy.PRIORITY)
-  4. passt gar nichts, aber Tags wie „electronic“/„dance“ sind da -> „Electronic“ (geringe Sicherheit)
+  4. Beiwörter wie „jungle“ neben „drum and bass“ bestimmen das Untergenre nur bei deutlichem Gewicht
+     (siehe taxonomy.COMPANION_TAGS)
+  5. passt gar nichts, aber Tags wie „electronic“/„dance“ sind da -> „Electronic“ (geringe Sicherheit)
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..matching import normalize_ascii as normalize     # Genre-Begriffe sind lateinisch
-from .taxonomy import FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, TAXONOMY, WEAK_TAGS
+from .taxonomy import COMPANION_TAGS, FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, TAXONOMY, WEAK_TAGS
 
 # Synonym -> (Hauptgenre|None, Subgenre|None, Nische|None)
 # 1. großer Katalog (Wikidata/MusicBrainz, ~6 400 Genres, scripts/build-genres.py)
@@ -39,6 +41,7 @@ for _main, _subs in TAXONOMY.items():
             _INDEX[_key] = (_main, None if _sub == "_" else _sub, _niche if _INDEX.get(_key, ("",))[0] == _main else None)
 _IGNORED = {normalize(t) for t in IGNORED_TAGS}
 _WEAK = {normalize(k): v for k, v in WEAK_TAGS.items()}
+_COMPANION = {normalize(t) for t in COMPANION_TAGS}
 _HIPHOP = {normalize(t) for t in HIPHOP_SIGNALS}
 # Hauptgenres aus dem großen Katalog, die nicht in unserer Liste stehen („Electronic“ als Sammelbegriff),
 # zählen nur schwach – ein konkretes Tag wie „wave“ soll gegen „witch house -> Electronic“ gewinnen
@@ -93,6 +96,7 @@ class Classification:
     niche: str | None = None                     # spezifischstes erkanntes Genre („Dariacore“)
     matched: dict[str, str] = field(default_factory=dict)   # Tag -> Treffer (für das Debug-Protokoll)
     unmatched: list[str] = field(default_factory=list)      # Tags ohne Treffer (Kandidaten zum Dazulernen)
+    companion: str | None = None                 # Untergenre, das nur als Beiwort vorkam und deshalb nicht zählt („Jungle“)
 
 
 # Genre-Namen der Erkennungsdienste (Shazam = Apple-Genres), die nicht direkt in unserer Liste stehen
@@ -110,6 +114,8 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     hint: grobes Genre des Erkennungsdienstes für genau diesen Song („Electronic“, „Hip-Hop/Rap“)."""
     main_scores: dict[str, float] = {}
     sub_scores: dict[tuple[str, str], float] = {}
+    companion: dict[tuple[str, str], float] = {}     # Anteil von Beiwörtern („jungle“) am Untergenre
+    plain: dict[str, float] = {}                     # stärkstes Tag, das nur das Hauptgenre nennt („drum and bass“)
     niche_scores: dict[tuple[str | None, str], float] = {}
     fallback: dict[str, float] = {}
     matched: dict[str, str] = {}
@@ -145,6 +151,10 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
         main_scores[main] = main_scores.get(main, 0) + w
         if sub:
             sub_scores[(main, sub)] = sub_scores.get((main, sub), 0) + w
+            if key in _COMPANION:
+                companion[(main, sub)] = companion.get((main, sub), 0) + w
+        else:
+            plain[main] = max(plain.get(main, 0), w)
 
     def pick_niche(genre: str | None) -> str | None:
         cands = {n: v for (m, n), v in niche_scores.items() if m == genre or m is None}
@@ -165,11 +175,19 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     total = sum(main_scores.values())
     subs = {s: v for (m, s), v in sub_scores.items() if m == genre}
     subgenre = max(subs, key=subs.get) if subs else None
+    ignored = None
+    if (genre, subgenre) in companion and subs[subgenre] <= plain.get(genre, 0):
+        # Nur Beiwort -> zählt nicht mit. Sind die übrigen gleich stark, lieber kein Untergenre als ein geratenes.
+        ignored = subgenre
+        subs[subgenre] -= companion[(genre, subgenre)]
+        best = max(subs.values())
+        leading = [s for s, v in subs.items() if v == best > 0]
+        subgenre = leading[0] if len(leading) == 1 else None
     niche = pick_niche(genre)
     if niche and subgenre and (normalize(subgenre) in normalize(niche) or normalize(niche) in normalize(subgenre)):
         niche = None   # „Liquid“ / „Liquid Drum and Bass“ – nichts Neues
     return Classification(genre, subgenre, round(main_scores[genre] / total, 2), main_scores,
-                          niche=niche, matched=matched, unmatched=unmatched)
+                          niche=niche, matched=matched, unmatched=unmatched, companion=ignored)
 
 
 def service_main(hint: str | None) -> str | None:
