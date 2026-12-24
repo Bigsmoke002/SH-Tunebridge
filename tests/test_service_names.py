@@ -102,12 +102,12 @@ def online(monkeypatch):
     from tunebridge.genres.sources import lastfm
     from tunebridge.recognize.engines import Recognition
 
-    def run(apple, artist_tags=None, deezer=(), llm=None):
+    def run(apple, artist_tags=None, deezer=(), llm=None, artist_genres=()):
         asked = []
         monkeypatch.setattr(config, "opt", lambda k, d=None: "x" if k == "LASTFM_API_KEY" else d)
         monkeypatch.setattr(enrich, "deezer", lambda rec: {"id": 1})
         monkeypatch.setattr(enrich, "deezer_genres", lambda d: list(deezer))
-        monkeypatch.setattr(enrich, "deezer_artist_genres", lambda d: [])
+        monkeypatch.setattr(enrich, "deezer_artist_genres", lambda d: list(artist_genres))
         monkeypatch.setattr(enrich, "llm_genre", lambda t: asked.append("KI") or llm)
         monkeypatch.setattr(enrich, "llm_subgenre", lambda t, g, provider=None: None)
         monkeypatch.setattr(enrich, "mb_tags", lambda t: asked.append("MusicBrainz") or {})

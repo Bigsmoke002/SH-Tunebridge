@@ -38,6 +38,12 @@ Der Updater installiert nur signierte Versionen.
   oder die Hörer nennen ihn so, oder ein eindeutiges Tag wie „Gabber“ steht dabei. Nennt Apple eine andere Richtung wie
   „Dance“, zählen auch die übrigen Punk- und Metal-Tags dieser Band nicht. Gespeicherte Songs ändern sich erst mit „Neu
   einordnen“.
+- **Gleichnamige Bands bestimmen das Genre nicht mehr.** Last.fm wirft Künstler mit demselben Namen zusammen: Das
+  Hardstyle-Duo Rebelion teilt sich die Tags mit einer Metal-Band, seine Songs standen deshalb unter „Rock / Metal“. Nennt
+  Apple oder Deezer für den Song eine andere Richtung wie „Dance“ oder „Hip-Hop“ und stehen beim Künstler vor allem Metal,
+  Punk oder J-Rock, zählen diese Tags nicht mehr. Bands, die der Dienst selbst unter Rock, Alternative oder Pop führt,
+  bleiben unverändert, ebenso Künstler, die Rock mit Elektronik mischen (Celldweller). Gespeicherte Songs ändern sich
+  auch hier erst mit „Neu einordnen“.
 
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede

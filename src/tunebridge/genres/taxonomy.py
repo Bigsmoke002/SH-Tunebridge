@@ -214,6 +214,17 @@ HIPHOP_SIGNALS = {"rap", "hip hop", "hip-hop", "hiphop", "hip-hop/rap", "hip hop
 # Für Hardstyle / Hardcore zählen diese Namen deshalb nur mit Rückhalt (siehe classify._punk_hardcore).
 HARDCORE_NAMES = {"hardcore", "oldschool hardcore"}
 
+# Thrash Metal, Punk oder J-Rock spielen nur Bands. Steht so etwas beim Künstler, während der Dienst den Song unter „Dance“ oder
+# „Hip-Hop“ führt, gehören die Tags fast immer einer Band gleichen Namens (siehe classify.without_namesake). Ausgenommen sind diese
+# Mischformen – so heißen auch Elektronik- und Rap-Künstler (Celldweller, Ichika Nito).
+ROCK_HYBRIDS = {"Pop Rock", "Electronic Rock", "Industrial Rock", "Industrial Metal", "Electronicore", "Nu Metal", "New Wave",
+                "Dark Wave", "Ethereal Wave", "Post-Punk", "Dance-Punk", "Dance-Rock", "Funk Rock", "Math Rock", "Art Rock",
+                "Neo-Psychedelia", "Hypnagogic Pop", "Trip Rock", "Livetronica", "Cybergrind", "Nintendocore", "Doomerwave"}
+# In „Indie / Alternative“ ist es umgekehrt: Nur diese Unterarten sind Bands vorbehalten, „indie“ oder „dream pop“ nicht.
+BAND_ONLY_INDIE = {"Japanese Rock", "Slowcore"}
+# Elektronische Genres, mit denen auch Bands verschlagwortet sind (Post-Rock, „downtempo deathcore“) – kein Hinweis auf den Künstler
+BAND_NEIGHBOURS = {"IDM / Experimental", "Ambient / Chill"}
+
 # Familien: Das grobe Genre des Erkennungsdienstes (Shazam/Apple: „Electronic“, „Hip-Hop/Rap“ …) gehört
 # zum Song selbst. Gewinnt ein Genre außerhalb dieser Familie nur knapp, nimmt die App das passende.
 _ELECTRONIC_FAMILY = {"Drum & Bass", "Breakcore", "Dubstep", "House", "Techno", "UK Garage / Bass", "Trance",

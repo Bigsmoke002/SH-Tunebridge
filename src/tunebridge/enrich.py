@@ -375,7 +375,7 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
             # Gibt es ein Song-Genre der Dienste (Shazam/Apple, ggf. von Deezer bestätigt), zählen nur
             # Künstler-Tags aus derselben Familie (Kanine – Deeper: Apple/Deezer „Dance“ -> kein Metal).
             # Zusätzlich: Genres des über den Song geprüften Künstlers bei Deezer (Künstler + Titel stimmen).
-            from .genres.classify import _family, service_main
+            from .genres.classify import _family, service_main, without_namesake
 
             def fam_of(g: str | None) -> set[str]:
                 return set(_family(g) or ()) or ({m} if (m := service_main(g)) else set())
@@ -385,7 +385,7 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
                 fam |= fam_of(g)
             if art_g:
                 steps.append(f"Künstler geprüft (Deezer, über Künstler + Titel): {', '.join(art_g)}")
-            dropped = []
+            dropped, band = [], []
 
             def tags_of(name: str) -> dict | None:
                 try:
@@ -394,11 +394,19 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
                     steps.append(f"Künstler-Tags ({name}): {e}")
                     return {}
             for atags in look_up_acts(names, tags_of):
+                # die ganze Liste prüfen, bevor der Familien-Filter die verräterischen Tags aussortiert: Bei „Lumen“ blieb nach
+                # „punk rock“ sonst „alternative“ übrig und bestimmte das Genre
+                own = without_namesake({k: v * 0.5 for k, v in atags.items()}, hint)
                 for k, v in atags.items():
+                    if k not in own:
+                        band.append(k)
+                        continue
                     if fam and (g := classify({k: 1.0}).genre) and g not in fam:
                         dropped.append(k)
                         continue
                     tags[k] = max(tags.get(k, 0), v * 0.5)
+            if band:
+                steps.append(f"Künstler-Tags verworfen (gleichnamige Band? Der Dienst sagt {hint}): {', '.join(band[:8])}")
             if dropped:
                 steps.append(f"Künstler-Tags verworfen (Namensvetter? passen nicht zu {', '.join(dict.fromkeys(x for x in [hint, *art_g[:2]] if x))}): "
                              f"{', '.join(dropped[:8])}")

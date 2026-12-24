@@ -10,7 +10,8 @@ Ablauf
   4. Beiwörter wie „jungle“ neben „drum and bass“ bestimmen das Untergenre nur bei deutlichem Gewicht
      (siehe taxonomy.COMPANION_TAGS)
   5. „hardcore“ zählt nur mit Rückhalt als Hardstyle / Hardcore – meist ist Hardcore-Punk gemeint (siehe _punk_hardcore)
-  6. passt gar nichts, aber Tags wie „electronic“/„dance“ sind da -> „Electronic“ (geringe Sicherheit)
+  6. kommt trotz „Dance“ oder „Hip-Hop“ vom Dienst Rock heraus, zählen die Tags einer gleichnamigen Band nicht (without_namesake)
+  7. passt gar nichts, aber Tags wie „electronic“/„dance“ sind da -> „Electronic“ (geringe Sicherheit)
 """
 
 from __future__ import annotations
@@ -20,8 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..matching import normalize_ascii as normalize     # Genre-Begriffe sind lateinisch
-from .taxonomy import (COMPANION_TAGS, FALLBACK, FAMILIES, HARDCORE_NAMES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, SERVICE_TAGS,
-                       SMALL_STYLES, TAXONOMY, WEAK_TAGS)
+from .taxonomy import (BAND_NEIGHBOURS, BAND_ONLY_INDIE, COMPANION_TAGS, FALLBACK, FAMILIES, HARDCORE_NAMES, HIPHOP_SIGNALS,
+                       IGNORED_TAGS, PRIORITY, ROCK_HYBRIDS, SERVICE_TAGS, SMALL_STYLES, TAXONOMY, WEAK_TAGS)
 
 # Synonym -> (Hauptgenre|None, Subgenre|None, Nische|None)
 # 1. großer Katalog (Wikidata/MusicBrainz, ~6 400 Genres, scripts/build-genres.py) und kleine Stile, die dort fehlen
@@ -52,6 +53,7 @@ _WEAK = {normalize(k): v for k, v in WEAK_TAGS.items()}
 _COMPANION = {normalize(t) for t in COMPANION_TAGS}
 _HIPHOP = {normalize(t) for t in HIPHOP_SIGNALS}
 _HARDCORE = {normalize(t) for t in HARDCORE_NAMES}
+_HYBRIDS = {normalize(t) for t in ROCK_HYBRIDS}
 _HARD, _BAND = "Hardstyle / Hardcore", FAMILIES["Rock / Metal"]
 # Ab diesem Gewicht nennt der Titel („(Hardcore Remix)“) oder nennen die Hörer das Genre dieses einen Songs. Künstler-Tags
 # zählen halb, also höchstens 50 – und können von jemandem stammen, der nur genauso heißt.
@@ -153,9 +155,63 @@ def _punk_hardcore(tags: dict[str, float], hint: str | None) -> set[str]:
     return set() if service_main(hint) == _HARD else vague
 
 
+def _band_kind(key: str) -> str | None:
+    """Wie sicher meint dieses Tag eine Band? „hard“ (Thrash Metal), „mixed“ (Mischform), „plain“ (nur „rock“, „indie“) oder None."""
+    main, sub, niche = _lookup(key)[0] or (None, None, None)
+    if main == "Indie / Alternative":
+        return "hard" if sub in BAND_ONLY_INDIE else "plain"
+    if main != "Rock / Metal":
+        return None
+    if key in ("rock", "rock music"):
+        return "plain"
+    return "mixed" if _HYBRIDS & {key, normalize(sub or ""), normalize(niche or "")} else "hard"
+
+
+def _is_namesake(tags: dict[str, float], hint: str | None) -> bool:
+    """Gehören die Rock- und Indie-Tags einer Band, die nur so heißt wie der Künstler?
+
+    Last.fm führt alle Künstler eines Namens auf einer Seite – „Rebelion“ ist ein Hardstyle-Duo und eine Metal-Band. Der Dienst
+    nennt dagegen das Genre genau dieser Veröffentlichung. Sagt er „Dance“ und stehen beim Künstler vor allem Thrash Metal, Punk
+    oder J-Rock, stammt die Liste von der Band. „rock“ und „indie“ allein oder Mischformen wie „electronic rock“ reichen dafür
+    nicht: Das kann derselbe Künstler sein (Celldweller, Vallis Alps)."""
+    family = _family(hint)
+    if not family or family & _BAND:
+        return False
+    if _punk_hardcore(tags, hint):
+        return True
+    top = {"hard": 0.0, "mixed": 0.0, "plain": 0.0}
+    for tag, weight in tags.items():
+        if kind := _band_kind(normalize(tag)):
+            top[kind] = max(top[kind], weight)
+    return max(top.values()) < SONG_LEVEL and top["hard"] > top["mixed"] and top["hard"] >= FAMILY_MARGIN * top["plain"]
+
+
+def without_namesake(tags: dict[str, float], hint: str | None) -> dict[str, float]:
+    """Die Tags ohne die einer gleichnamigen Band. Hätte die Band den Ausschlag gegeben, zählt vom Rest nur, was zum Dienst passt:
+    Auch „downtempo“ stand dann bei ihr, nicht beim Künstler. Tags zum Song selbst bleiben immer."""
+    if not _is_namesake(tags, hint):
+        return tags
+    fits = None
+    if _classify(tags, hint).genre in _BAND:
+        fits = (_family(hint) - BAND_NEIGHBOURS) | {service_main(hint)}
+
+    def keep(tag: str) -> bool:
+        hit, _ = _lookup(normalize(tag))
+        return not hit or (hit[0] in fits if fits else hit[0] not in _BAND)
+    return {t: w for t, w in tags.items() if w >= SONG_LEVEL or keep(t)}
+
+
 def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     """tags: {"liquid funk": 100, "drum and bass": 80, ...} (Last.fm-Gewichte 0..100).
     hint: grobes Genre des Erkennungsdienstes für genau diesen Song („Electronic“, „Hip-Hop/Rap“)."""
+    own = without_namesake(tags, hint)
+    c = _classify(own, hint)
+    if not c.genre and own is not tags:
+        return Classification(service_main(hint), None, 0.2, matched=c.matched, unmatched=c.unmatched)
+    return c
+
+
+def _classify(tags: dict[str, float], hint: str | None) -> Classification:
     main_scores: dict[str, float] = {}
     sub_scores: dict[tuple[str, str], float] = {}
     companion: dict[tuple[str, str], float] = {}     # Anteil von Beiwörtern („jungle“) am Untergenre
@@ -172,10 +228,7 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     trap_w = sum(w for t, w in tags.items() if normalize(t) == "trap")
     rap_w = sum(w for t, w in tags.items() if normalize(t) in _HIPHOP)
     hiphop = rap_w >= 0.2 * trap_w and rap_w > 0 and not any("phonk" in normalize(t) for t in tags)
-    # Nennt der Dienst zu einem Punk-„hardcore“ eine Richtung ohne Rock („Dance“), sind es die Tags einer gleichnamigen Band.
-    # Dann zählen auch ihre übrigen nicht: Kina („Get You The Moon“) ist kein italienischer Punk.
     punk = _punk_hardcore(tags, hint)
-    namesake = bool(punk and family and not family & _BAND)
     for tag, weight in tags.items():
         key = normalize(tag)
         if key in _FALLBACK:
@@ -194,7 +247,7 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
             unmatched.append(tag)
             continue
         main, sub, niche = hit
-        if tag in punk or (namesake and main in _BAND and weight < SONG_LEVEL):
+        if tag in punk:
             continue
         if key == "trap" and hiphop:
             main, sub, niche = "Hip-Hop", "Trap Rap", None
