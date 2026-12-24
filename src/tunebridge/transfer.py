@@ -78,7 +78,9 @@ def _run(job: dict) -> None:
         if job["src"] == "link" and job["dst"] == "local":
             _genres_first(job)
         job["state"] = "loading"
-        tracks = load(job["src"], job["src_id"])
+        tracks = job.get("tracks")
+        if tracks is None:
+            tracks = load(job["src"], job["src_id"])
         job["total"] = len(tracks)
         found, missing = [], []
         if job["dst"] == "local":
@@ -90,7 +92,7 @@ def _run(job: dict) -> None:
             found = tracks
         else:
             prov = get_provider(job["dst"])
-            if not getattr(prov, "can_write", lambda: True)():
+            if not job.get("dry") and not getattr(prov, "can_write", lambda: True)():
                 raise PermissionError(f"{getattr(prov, 'title', job['dst'])} ist nur zum Lesen verbunden – bitte zuerst das Schreibrecht erteilen")
             job["state"] = "matching"
             src = {}                        # Treffer -> Song der Quelle: Meldungen nennen deine Titel, nicht die des Dienstes
@@ -113,7 +115,9 @@ def _run(job: dict) -> None:
                 src[id(m)] = t
                 job["done"] = i + 1
             job["state"] = "adding"
-            if job["like"]:
+            if job.get("dry"):
+                rest = None
+            elif job["like"]:
                 rest = prov.like(found)
             else:
                 pid = job.get("dst_pid") or prov.create_playlist(job["name"])
@@ -148,17 +152,19 @@ def _run(job: dict) -> None:
     job["finished"] = time.time()
 
 
-def start(src: str, src_id: str, dst: str, name: str, like: bool = False, dst_pid: str = "") -> str:
+def start(src: str, src_id: str, dst: str, name: str, like: bool = False, dst_pid: str = "",
+          tracks: list[Track] | None = None, dry: bool = False) -> str:
+    """tracks: Songs direkt mitgeben statt aus src/src_id lesen. dry: nur suchen, beim Dienst nichts anlegen."""
     jid = uuid.uuid4().hex[:10]
     _jobs[jid] = {"id": jid, "src": src, "src_id": src_id, "dst": dst, "name": name, "like": like, "dst_pid": dst_pid,
-                  "state": "queued", "done": 0, "total": 0, "cancel": False, "started": time.time()}
+                  "tracks": tracks, "dry": dry, "state": "queued", "done": 0, "total": 0, "cancel": False, "started": time.time()}
     threading.Thread(target=_run, args=(_jobs[jid],), daemon=True).start()
     return jid
 
 
 def job(jid: str) -> dict | None:
     j = _jobs.get(jid)
-    return {k: v for k, v in j.items() if k != "cancel"} if j else None
+    return {k: v for k, v in dict(j).items() if k not in ("cancel", "tracks")} if j else None
 
 
 def cancel(jid: str) -> None:
