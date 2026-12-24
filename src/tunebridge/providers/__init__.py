@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from .base import Provider
 
 # id -> (Name, Status/Hinweis, verfügbar?)
@@ -18,22 +20,24 @@ PROVIDERS: dict[str, tuple[str, str, bool]] = {
 
 __all__ = ["PROVIDERS", "Provider", "get_provider"]
 _instances: dict[str, Provider] = {}
+_new = threading.Lock()         # je Dienst genau ein Objekt: zwei hätten zwei Zugänge und zwei Sperren (oauth.py)
 
 
 def get_provider(name: str) -> Provider:
     if name not in PROVIDERS or not PROVIDERS[name][2]:
         raise NotImplementedError(f"{PROVIDERS.get(name, (name,))[0]} ist noch nicht angebunden.")
-    if name not in _instances:
-        if name == "tidal":
-            from .tidal import Tidal
-            _instances[name] = Tidal()
-        elif name == "spotify":
-            from .spotify import Spotify
-            _instances[name] = Spotify()
-        elif name == "youtube":
-            from .youtube import YouTube
-            _instances[name] = YouTube()
-        elif name == "soundcloud":
-            from .soundcloud import SoundCloud
-            _instances[name] = SoundCloud()
-    return _instances[name]
+    with _new:
+        if name not in _instances:
+            if name == "tidal":
+                from .tidal import Tidal
+                _instances[name] = Tidal()
+            elif name == "spotify":
+                from .spotify import Spotify
+                _instances[name] = Spotify()
+            elif name == "youtube":
+                from .youtube import YouTube
+                _instances[name] = YouTube()
+            elif name == "soundcloud":
+                from .soundcloud import SoundCloud
+                _instances[name] = SoundCloud()
+        return _instances[name]

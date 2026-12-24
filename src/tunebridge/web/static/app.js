@@ -3938,6 +3938,7 @@ async function pollTransfer() {
   box.innerHTML = `<div class="done ${ok ? "" : "bad"}">${icon(ok ? "check" : "info")}<div><b>${head}</b><small>${ok ? `„${esc(what)}“ ${j.like ? "sind" : "ist"} jetzt ${esc(dst)}` : esc(j.error || "")}</small></div>
       ${ok && j.url ? `<a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener">${icon("external")}Öffnen</a>` : ""}${ok && j.dst === "local" ? `<a class="btn" href="${plHref(j.name)}">Playlist ansehen</a>` : ""}<button class="btn btn--ghost" id="tClose">Fertig</button></div>
     ${j.stopped ? `<div class="notice">${icon("info")}<div><b>Vorzeitig gestoppt.</b> ${esc(j.stopped)}</div></div>` : ""}
+    ${j.left?.length ? `<details class="sec"><summary><span class="c">${j.left.length}</span><span><b>Passten nicht mehr hinein</b><small>${esc(j.left_why)}</small></span>${icon("chevron")}</summary><div class="in">${j.left.map(m => `<div class="miss-row">${esc(m.artist)} – ${esc(m.title)}</div>`).join("")}</div></details>` : ""}
     ${j.missing?.length ? `<details class="sec"><summary><span class="c">${j.missing.length}</span><span><b>Nicht gefunden</b><small>Gibt es dort nicht oder heißt anders</small></span>${icon("chevron")}</summary><div class="in">${j.missing.map(m => `<div class="miss-row">${esc(m.artist)} – ${esc(m.title)}</div>`).join("")}</div></details>` : ""}`;
   hydrateIcons(box);
   $("#tClose", box).onclick = () => { Transfer.job = null; box.innerHTML = ""; };
