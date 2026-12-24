@@ -13,6 +13,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.Base64
 
+/** Ablage für den Unterwegs-Abgleich: in der App der Server ([Relay]), in Tests nur der Arbeitsspeicher. */
+interface RelayStore {
+    /** Inhalt der Ablage (entschlüsselt) und ihre Version; null = leer. */
+    fun get(k: Relay.Keys, parse: (String) -> JsonObject): Pair<JsonObject?, Long>
+
+    /** Ablage überschreiben, wenn sie noch Version [rev] hat. Neue Version zurück; [Relay.Conflict] mit der aktuellen. */
+    fun put(k: Relay.Keys, rev: Long, doc: String, parse: (String) -> JsonObject): Long
+}
+
 /**
  * Abgleich übers Internet (unterwegs): Handy und PC tauschen Anfrage und Antwort über zwei Ablagen auf
  * shtunebridge.bs002.de aus – dieselben Teilen-Räume wie „Playlists teilen“ am PC (desktop: phone.py, Relais).
@@ -21,7 +30,7 @@ import java.util.Base64
  * „to-pc“ (Handy schreibt, PC liest) und „to-phone“ (PC schreibt, Handy liest). Der Inhalt ist mit AES-256-GCM
  * verschlüsselt; der Server sieht nur zufällige Kennungen, unlesbare Blöcke und das Datum.
  */
-object Relay {
+object Relay : RelayStore {
     const val HOST = "https://shtunebridge.bs002.de"
     private const val SHARE_SALT = "sh-tunebridge-share-v1"
     private val jsonType = "application/json".toMediaType()
@@ -45,8 +54,7 @@ object Relay {
     private fun req(k: Keys, path: String = "") =
         Request.Builder().url("$HOST/v1/share/${k.space}$path").header("X-Share-Token", k.token).header("User-Agent", "SH-Tunebridge-Android")
 
-    /** Inhalt der Ablage (entschlüsselt) und ihre Version; null = leer. */
-    fun get(k: Keys, parse: (String) -> JsonObject): Pair<JsonObject?, Long> {
+    override fun get(k: Keys, parse: (String) -> JsonObject): Pair<JsonObject?, Long> {
         Http.client.newCall(req(k, "/private").get().build()).execute().use { r ->
             if (r.code == 404) return null to 0
             if (r.code == 429) throw Limited()
@@ -59,8 +67,7 @@ object Relay {
         }
     }
 
-    /** Ablage überschreiben, wenn sie noch Version [rev] hat. Neue Version zurück; [Conflict] mit der aktuellen. */
-    fun put(k: Keys, rev: Long, doc: String, parse: (String) -> JsonObject): Long {
+    override fun put(k: Keys, rev: Long, doc: String, parse: (String) -> JsonObject): Long {
         val blob = Crypto.seal(k.key, k.aad, doc)
         if (Base64.getDecoder().decode(blob).size > 190 * 1024) throw IOException("Zu viel auf einmal für unterwegs")
         val body = buildJsonObject { put("rev", rev); put("priv", blob) }.toString()

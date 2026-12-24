@@ -55,9 +55,14 @@ class Db(context: Context) : SQLiteOpenHelper(context, "tunebridge.db", null, VE
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    /** Nächster Wert des Änderungszählers (nur im Schreib-Thread aufrufen). */
-    @Synchronized
+    /**
+     * Nächster Wert des Änderungszählers – nur in der Transaktion, die auch den Eintrag schreibt. Sonst sieht ein Abgleich
+     * dazwischen schon einen höheren Stand und der Eintrag kommt nie beim PC an.
+     * Bewusst ohne eigene Sperre: Wer sie hielte und auf die Schreib-Verbindung wartete, während deren Besitzer hier auf
+     * die Sperre wartet, fröre die App ein. Schreiben kann ohnehin immer nur eine Transaktion.
+     */
     fun nextSeq(): Long {
+        check(writableDatabase.inTransaction()) { "nextSeq gehört in eine Transaktion" }
         val n = (meta("seq")?.toLongOrNull() ?: 0L) + 1
         meta("seq", n.toString())
         return n

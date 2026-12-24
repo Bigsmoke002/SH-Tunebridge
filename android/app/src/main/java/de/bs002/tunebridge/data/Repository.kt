@@ -3,6 +3,7 @@ package de.bs002.tunebridge.data
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
+import androidx.core.database.sqlite.transaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -198,7 +199,7 @@ class Repository(private val db: Db, private val context: android.content.Contex
     fun add(track: Track, source: String, extra: JsonObject, ts: Double = System.currentTimeMillis() / 1000.0): Recognition {
         val rec = Recognition(uid = "android-" + UUID.randomUUID().toString(), ts = ts,
             host = host, source = source, engine = "shazam", track = track, extra = extra)
-        val id = db.writableDatabase.insert("recognitions", null, values(rec).apply { put("seq", db.nextSeq()) })
+        val id = db.writableDatabase.transaction { insert("recognitions", null, values(rec).apply { put("seq", db.nextSeq()) }) }
         val saved = rec.copy(id = id)
         _history.value = (_history.value + saved).sortedByDescending { it.ts }
         reload(H)
@@ -243,6 +244,7 @@ class Repository(private val db: Db, private val context: android.content.Contex
         w.beginTransaction()
         try {
             for (it in items) {
+                w.yieldIfContendedSafely()        // andere (Favorit, neue Erkennung) kurz vorlassen – die Oberfläche soll nicht warten
                 val hit = hits[it.key]
                 val track = hit?.track ?: Track(title = it.title ?: continue, artists = it.artists)
                 val extra = kotlinx.serialization.json.buildJsonObject {
@@ -269,6 +271,12 @@ class Repository(private val db: Db, private val context: android.content.Contex
         return n
     }
 
+    /** Zuletzt erkannter Song – auch direkt nach dem Start, wenn der Verlauf noch nicht geladen ist (Widget). */
+    fun latest(): Track? = _history.value.firstOrNull()?.track
+        ?: db.readableDatabase.rawQuery("SELECT track FROM recognitions WHERE deleted=0 ORDER BY ts DESC LIMIT 1", null).use { c ->
+            if (c.moveToFirst()) runCatching { json.decodeFromString<Track>(c.getString(0)) }.getOrNull() else null
+        }
+
     fun byUid(uid: String): Recognition? = _history.value.firstOrNull { it.uid == uid }
 
     /** Favorit an/aus (steht in extra.favorite und geht beim Abgleich mit an den PC). */
@@ -279,9 +287,11 @@ class Repository(private val db: Db, private val context: android.content.Contex
 
     fun updateExtra(uid: String, extra: JsonObject) {
         _history.value = _history.value.map { if (it.uid == uid) it.copy(extra = extra) else it }
-        db.writableDatabase.update("recognitions", ContentValues().apply {
-            put("extra", json.encodeToString(extra)); put("seq", db.nextSeq())
-        }, "uid=?", arrayOf(uid))
+        db.writableDatabase.transaction {
+            update("recognitions", ContentValues().apply {
+                put("extra", json.encodeToString(extra)); put("seq", db.nextSeq())
+            }, "uid=?", arrayOf(uid))
+        }
     }
 
     /** Mehrere auf einmal als Favorit markieren bzw. die Markierung entfernen. */
@@ -470,6 +480,7 @@ class Repository(private val db: Db, private val context: android.content.Contex
         try {
             b.recognitions.forEach { r ->
                 if (r.uid.isBlank()) return@forEach
+                w.yieldIfContendedSafely()        // wie beim Shazam-Import; nochmal zurückholen schadet nie
                 if (w.insertWithOnConflict("recognitions", null, values(r).apply { put("seq", db.nextSeq()) }, SQLiteDatabase.CONFLICT_IGNORE) > 0) n++
             }
             w.setTransactionSuccessful()

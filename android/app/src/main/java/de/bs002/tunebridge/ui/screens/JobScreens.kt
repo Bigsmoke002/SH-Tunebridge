@@ -38,6 +38,7 @@ import de.bs002.tunebridge.Player
 import de.bs002.tunebridge.data.Export
 import de.bs002.tunebridge.data.Repository
 import de.bs002.tunebridge.data.Track
+import de.bs002.tunebridge.sync.PcSync
 import de.bs002.tunebridge.ui.components.BtnKind
 import de.bs002.tunebridge.ui.components.Cover
 import de.bs002.tunebridge.ui.components.EmptyState
@@ -66,7 +67,7 @@ import kotlinx.serialization.json.put
 
 /** Ein Song aus einem Mix/Set (vom PC, mit Tempo/Tonart, soweit gemessen). */
 @Serializable
-private data class JobItem(
+internal data class JobItem(
     val title: String, val artists: List<String> = emptyList(), val album: String? = null, val cover: String? = null,
     @SerialName("duration_ms") val durationMs: Long? = null, val isrc: String? = null, val ids: Map<String, String> = emptyMap(),
     @SerialName("preview_url") val previewUrl: String? = null, val bpm: Double? = null, val camelot: String? = null,
@@ -77,10 +78,10 @@ private data class JobItem(
 }
 
 /** Laufender oder fertiger Auftrag am PC. */
-private data class Job(
+internal data class Job(
     val id: String, val state: String = "running", val done: Int = 0, val total: Int = 0, val phase: String? = null,
     val error: String? = null, val note: String = "", val items: List<JobItem> = emptyList(), val order: List<Int> = emptyList(),
-    val summary: String = "",
+    val summary: String = "", val offline: Boolean = false,
 ) {
     val ordered: List<JobItem> get() = order.mapNotNull { items.getOrNull(it) }
 }
@@ -97,14 +98,21 @@ private fun parseJob(id: String, o: JsonObject, kind: String): Job {
         items, order, summary)
 }
 
-/** Stand abfragen, bis fertig (alle 2 s). */
-private suspend fun poll(link: Repository.PcLink, kind: String, id: String, update: (Job) -> Unit) {
+private suspend fun status(link: Repository.PcLink, kind: String, id: String): Job =
+    parseJob(id, App.sync.job(link, "status", buildJsonObject { put("kind", kind); put("job", id) }), kind)
+
+/**
+ * Stand abfragen, bis fertig (alle 2 s). Antwortet der PC nicht (WLAN kurz weg, Handy hat geschlafen), bleibt der Auftrag
+ * bestehen: Der PC rechnet weiter und hebt das Ergebnis auf, also später wieder fragen (Pausen bis 10 s). Nur eine Absage
+ * vom PC selbst beendet das Warten. [show] zeigt den Stand; false = der Nutzer hat den Auftrag verlassen.
+ */
+internal suspend fun poll(first: Job, ask: suspend () -> Job, show: (Job) -> Boolean) {
+    var last = first
+    var pause = 2000L
     while (true) {
-        val o = App.sync.job(link, "status", buildJsonObject { put("kind", kind); put("job", id) })
-        val j = parseJob(id, o, kind)
-        update(j)
-        if (j.state != "running" && j.state != "analysing") return
-        delay(2000)
+        last = try { ask().also { pause = 2000 } } catch (e: PcSync.Offline) { pause = minOf(pause * 2, 10_000); last.copy(offline = true) }
+        if (!show(last) || (last.state != "running" && last.state != "analysing")) return
+        delay(pause)
     }
 }
 
@@ -208,7 +216,7 @@ fun MixScreen(back: () -> Unit) {
                         }
                         val id = App.sync.job(link, "mix-start", fields).str("job")!!
                         job = Job(id)
-                        poll(link, "mix", id) { job = it }
+                        poll(Job(id), { status(link, "mix", id) }) { j -> (job?.id == id).also { if (it) job = j } }
                     }.onFailure { err = it.message; job = null }
                 }
             }, kind = BtnKind.Primary, icon = Ico.Sparkle, enabled = if (byGenre) genre != null else seeds.isNotEmpty())
@@ -257,7 +265,7 @@ fun SetPlanScreen(pc: String, name: String, back: () -> Unit) {
                     runCatching {
                         val id = App.sync.job(link, "set-start", buildJsonObject { put("playlist", name); put("curve", curve) }).str("job")!!
                         job = Job(id, state = "analysing")
-                        poll(link, "set", id) { job = it }
+                        poll(Job(id, state = "analysing"), { status(link, "set", id) }) { j -> (job?.id == id).also { if (it) job = j } }
                     }.onFailure { err = it.message; job = null }
                 }
             }, kind = BtnKind.Primary, icon = Ico.Sparkle)
@@ -285,6 +293,8 @@ private fun JobResult(link: Repository.PcLink, kind: String, j: Job, defaultName
             if (j.total > 0 && (kind == "set" || j.phase == "measuring"))
                 LinearProgressIndicator(progress = { j.done.toFloat() / j.total }, modifier = Modifier.fillMaxWidth(), color = Tb.accent, trackColor = Tb.bg3)
             else LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Tb.accent, trackColor = Tb.bg3)
+            if (j.offline) Notice("Der PC antwortet gerade nicht – das Handy fragt weiter nach und zeigt das Ergebnis, sobald er wieder da ist.",
+                color = Tb.warn, modifier = Modifier.padding(top = 10.dp))
             Text("Du kannst das Handy weglegen – der PC rechnet weiter. Bleib auf dieser Seite, um das Ergebnis zu sehen.",
                 style = TbType.small, color = Tb.text3, modifier = Modifier.padding(top = 10.dp))
             Spacer(Modifier.height(14.dp))

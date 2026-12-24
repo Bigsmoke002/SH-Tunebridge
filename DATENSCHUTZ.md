@@ -458,7 +458,8 @@ etwa alle 6 Minuten nach, gleicht ab und legt die Antwort in einer zweiten Ablag
 - **Schutz:** Jede Anfrage trägt Zeitstempel und Einmal-Kennung; der PC übernimmt jede Anfrage nur einmal und
   verwirft Anfragen, die älter als 7 Tage sind.
 - **Wie oft:** Der PC fragt etwa alle 6 Minuten nach, das Handy automatisch höchstens alle 10 Minuten (dazu „Jetzt
-  abgleichen“). Meldet der Server „zu viele Anfragen“, pausieren beide.
+  abgleichen“). Sind mehrere PCs so gekoppelt, kommt jeder dran, dafür jeder entsprechend seltener (bei drei PCs
+  höchstens alle 30 Minuten). Meldet der Server „zu viele Anfragen“, pausieren beide.
 - **Löschen:** Ausschalten (PC oder Handy), „Entfernen“ bzw. „Entkoppeln“ löscht beide Ablagen sofort auf dem
   Server; ungenutzte Ablagen löscht der Server nach einem Jahr.
 - **Rechtsgrundlage:** Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), jederzeit widerrufbar.

@@ -38,8 +38,11 @@ import java.util.UUID
  * Einmal-ID gegen Wiederholung. Angesprochen werden nur die gewählten Adressen und nur, wenn das Handy gerade im
  * passenden Netz ist.
  */
-class PcSync(private val repo: Repository) {
-    class PairError(message: String) : IOException(message)
+class PcSync(private val repo: Repository, private val store: RelayStore = Relay, private val clock: () -> Long = System::currentTimeMillis) {
+    open class PairError(message: String) : IOException(message)
+
+    /** Der PC antwortet gerade nicht (im Unterschied zu einer Absage von ihm). */
+    class Offline(message: String) : PairError(message)
 
     data class Invite(val addrs: List<String>, val code: String, val pcName: String, val pcId: String?)
 
@@ -94,7 +97,7 @@ class PcSync(private val repo: Repository) {
         for (a in addrs) {
             try { return a to block(a) } catch (e: PairError) { throw e } catch (e: Exception) { last = e }
         }
-        throw PairError("PC nicht erreichbar – ist SH-Tunebridge am PC offen und sind beide im selben Netz?" +
+        throw Offline("PC nicht erreichbar – ist SH-Tunebridge am PC offen und sind beide im selben Netz?" +
             (last?.message?.let { " ($it)" } ?: ""))
     }
 
@@ -223,24 +226,26 @@ class PcSync(private val repo: Repository) {
         runCatching { relaySync(l.pcId, manual = false, pickupOnly = true) }
     }
 
-    @Volatile private var relayTried = 0L
+    private val relayTried = HashMap<String, Long>()          // je PC, nur unter [mutex]
     @Volatile private var relayPause = 0L
 
     /**
      * Abgleich übers Internet: erst eine fertige Antwort auf die zuletzt abgelegte Anfrage abholen, dann (falls keine
      * mehr wartet) eine neue Anfrage ablegen. Der PC schaut etwa alle 6 Minuten nach; die Antwort holt das Handy beim
      * nächsten Abgleich bzw. einige Minuten später still ab – nichts geht verloren.
-     * Der Server erlaubt ohne Konto nur wenige Anfragen pro Stunde: automatisch höchstens alle 10 Minuten, nach
-     * „zu viele Anfragen“ eine Stunde Pause.
+     * Der Server erlaubt ohne Konto nur wenige Anfragen pro Stunde: automatisch jeder PC höchstens alle 10 Minuten mal
+     * Zahl der PCs – so kommt jeder dran, und zusammen wird es nicht mehr als mit einem. Nach „zu viele Anfragen“ eine
+     * Stunde Pause.
      */
     suspend fun relaySync(pcId: String, manual: Boolean, pickupOnly: Boolean = false): Result = mutex.withLock {
         withContext(Dispatchers.IO) {
             var link = repo.link(pcId) ?: throw PairError("Dieser PC ist nicht (mehr) gekoppelt")
             if (!link.relay) throw PairError("Unterwegs-Abgleich ist für ${link.pcName} aus")
-            val now = System.currentTimeMillis()
+            val now = clock()
             if (now < relayPause) throw PairError("Server: gerade zu viele Anfragen – Unterwegs-Abgleich macht bis ${Fmt.clock(relayPause / 1000.0)} Pause")
-            if (!manual && !pickupOnly && now - relayTried < 10 * 60_000) return@withContext Result(pcId, link.pcName, 0, 0, 0, queued = link.relayRid != null)
-            relayTried = now
+            val every = 10 * 60_000L * repo.settings.value.pcs.count { it.relay }
+            if (!manual && !pickupOnly && now - (relayTried[pcId] ?: 0) < every) return@withContext Result(pcId, link.pcName, 0, 0, 0, queued = link.relayRid != null)
+            relayTried[pcId] = now
             val parse = Relay.parser(repo.json)
             val inbox = Relay.keys(link.secret, "to-phone")
             val outbox = Relay.keys(link.secret, "to-pc")
@@ -248,7 +253,7 @@ class PcSync(private val repo: Repository) {
             try {
                 // 1) Antwort auf die abgelegte Anfrage abholen
                 link.relayRid?.let { rid ->
-                    val (doc, _) = Relay.get(inbox, parse)
+                    val (doc, _) = store.get(inbox, parse)
                     if (doc?.get("rid")?.jsonPrimitive?.content == rid) {
                         val ans = repo.json.decodeFromJsonElement(SyncAnswer.serializer(), doc["ans"] ?: throw PairError("Unerwartete Antwort vom PC"))
                         val dummy = Repository.Op("", "", de.bs002.tunebridge.data.Track(title = ""))
@@ -268,7 +273,7 @@ class PcSync(private val repo: Repository) {
                 val doc = buildJsonObject { put("req", payload(link, out, rid, 0)) }.toString()
                 var rev = link.relayRev
                 for (attempt in 0 until 3) {
-                    try { rev = Relay.put(outbox, rev, doc, parse); break } catch (c: Relay.Conflict) { rev = c.rev; if (attempt == 2) throw c }
+                    try { rev = store.put(outbox, rev, doc, parse); break } catch (c: Relay.Conflict) { rev = c.rev; if (attempt == 2) throw c }
                 }
                 repo.updateLink(pcId) {
                     it.copy(relayRid = rid, relaySeq = out.maxSeq, relayOps = out.ops.map { o -> o.first }, relayRev = rev,
@@ -276,7 +281,7 @@ class PcSync(private val repo: Repository) {
                 }
                 Result(pcId, link.pcName, out.recs.size + out.deleted.size + out.ops.size, received, lists, queued = true)
             } catch (e: Relay.Limited) {
-                relayPause = System.currentTimeMillis() + 3_600_000
+                relayPause = now + 3_600_000
                 repo.updateLink(pcId) { it.copy(lastSyncError = e.message) }
                 throw PairError(e.message ?: "Server: zu viele Anfragen")
             } catch (e: Exception) {
@@ -463,7 +468,7 @@ class PcSync(private val repo: Repository) {
      */
     suspend fun job(link: Repository.PcLink, act: String, fields: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())):
         kotlinx.serialization.json.JsonObject = withContext(Dispatchers.IO) {
-        val addrs = reachable(link).ifEmpty { throw PairError("PC nicht erreichbar – gleiches Netz/VPN?") }
+        val addrs = reachable(link).ifEmpty { throw Offline("PC nicht erreichbar – gleiches Netz/VPN?") }
         val rid = UUID.randomUUID().toString()
         val payload = kotlinx.serialization.json.JsonObject(fields + mapOf(
             "ts" to kotlinx.serialization.json.JsonPrimitive(System.currentTimeMillis()),
