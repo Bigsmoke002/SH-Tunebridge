@@ -50,7 +50,7 @@ def _phone_get(secret):
 
 
 def _req(**kw):
-    return {"ts": int(time.time() * 1000), "rid": uuid.uuid4().hex, "device": {"name": "S23", "app": "0.11.0"},
+    return {"ts": int(time.time() * 1000), "rid": uuid.uuid4().hex, "device": {"name": "Galaxy S23", "app": "0.11.0"},
             "cursor": 0, "recs": [], "deleted": [], "ops": [], "need_info": [], **kw}
 
 
@@ -82,8 +82,9 @@ def test_relay_roundtrip_is_encrypted(srv):
     d = phone.status()["devices"][0]
     assert d["via"] == "internet" and d["last_counts"] == {"empfangen": 1, "gesendet": 1}
     # Der Server sieht nur Chiffrate und zufällige Kennungen
-    raw = json.dumps([s[2] for s in srv.seen if s[2]])
-    assert "Geheim" not in raw and "Künstler" not in raw and "S23" not in raw
+    raw = json.dumps([s[2] for s in srv.seen if s[2]], ensure_ascii=False)
+    # Leerzeichen und Umlaute gibt es in Base64 nicht – kurze Wörter wie „S23“ stehen dort ab und zu zufällig
+    assert "Geheim" not in raw and "Künstler" not in raw and "Galaxy S23" not in raw
     # Anfrage wurde abgeholt: Ablage geleert, nochmaliges Nachsehen tut nichts
     assert phone.relay_poll(force=True) == 0
 
