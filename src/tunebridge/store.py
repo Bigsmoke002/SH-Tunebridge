@@ -704,6 +704,12 @@ def fp_add(ref: str, hashes: list[tuple[int, int]]) -> None:
                       "ORDER BY rowid LIMIT ?)", (ref, n - FP_PER_REF))
 
 
+def fp_forget(refs: list[str]) -> int:
+    """Fingerabdrücke zu diesen Kennungen löschen („Falsch erkannt“). -> Anzahl Hashes."""
+    with _conn() as c:
+        return c.execute(f"DELETE FROM fingerprints WHERE ref IN ({','.join('?' * len(refs))})", refs).rowcount
+
+
 def fp_lookup(hashes: list[int]) -> list[tuple[int, str, int]]:
     out = []
     uniq = list(set(hashes))

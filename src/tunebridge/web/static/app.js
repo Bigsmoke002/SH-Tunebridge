@@ -932,7 +932,7 @@ const SongView = {
       { label: "Interpret und Titel kopieren", icon: "copy", run: () => Player.copy(null, Player.songText(t)) },
       { label: "KI-Musik? …", icon: "sparkle", hint: x.ai?.text || "Noch kein Hinweis", run: () => this.markDialog(r, change) },
       { label: "Ansicht anpassen …", icon: "sliders", run: () => SongLayout.dialog(() => change(r, true)) }, "-",
-      r.id != null && !x.confirmed && { label: "Falsch erkannt – entfernen", icon: "x", bad: true, hint: "Nimmt den Song aus dem Verlauf", run: () => this.verdict(null, r, false, change) },
+      r.id != null && !x.confirmed && { label: "Falsch erkannt – entfernen", icon: "x", bad: true, hint: "Nimmt ihn aus dem Verlauf und vergisst den Fingerabdruck", run: () => this.verdict(null, r, false, change) },
     ];
   },
   async mark(r, mark, change) {

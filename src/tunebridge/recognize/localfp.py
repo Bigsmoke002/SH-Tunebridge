@@ -135,3 +135,15 @@ def remember(song_key: str, speed: float | None, hashes: list[tuple[int, int]], 
     Song-Zeitachse gelegt – dann passen auch Aufnahmen verschiedener Durchläufe zusammen."""
     shift = round(offset_s * FPS) if offset_s else 0
     store.fp_add(ref_for(song_key, speed), [(h, t + shift) for h, t in hashes])
+
+
+def forget(track, extra: dict) -> int:
+    """„Falsch erkannt“: alles löschen, was zu diesem Song und Tempo gemerkt ist. Welche der Aufnahmen die falsche war,
+    lässt sich nicht sagen, und eine übrig gebliebene würde denselben falschen Song sofort wieder liefern.
+    Unsichere Treffer sind noch nicht gespeichert, Einträge vom Handy haben hier keinen Fingerabdruck."""
+    if extra.get("unsure") or extra.get("handy"):
+        return 0
+    from ..songcache import keys
+    refs = {extra.get("fp"), (extra.get("local") or {}).get("ref")}            # genau diese Aufnahme
+    refs |= {ref_for(k, extra.get("speed")) for k in keys(track)}              # Einträge von früher, ohne „fp“
+    return store.fp_forget(sorted(refs - {None}))

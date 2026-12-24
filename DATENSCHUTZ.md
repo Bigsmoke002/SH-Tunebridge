@@ -149,7 +149,8 @@ iTunes ~20/min, Shazam vorsichtig 12/min). Blockt ein Dienst trotzdem, pausiert 
   wieder, erkennt die App den Song ohne Shazam-Anfrage. Bei einem **unsicheren Treffer** fragt die
   App nach („Stimmt“ / „Falsch“): Die Hashes bleiben bis dahin nur im Arbeitsspeicher (höchstens
   eine Stunde) und werden erst nach „Stimmt“ gespeichert; „Falsch“ verwirft sie und löscht den
-  Eintrag aus dem Verlauf. Nichts davon wird gesendet.
+  Eintrag aus dem Verlauf. Markierst du eine andere Erkennung mit „Falsch erkannt“, löscht die App auch alle schon
+  gespeicherten Hashes zu diesem Song. Nichts davon wird gesendet.
 - **Dauer-Modus:** Nach einem Treffer wartet die App, solange derselbe Song läuft, und hört dabei
   nur lokal auf Pausen und Klangwechsel (Pegel/Frequenzbänder im Arbeitsspeicher, nichts wird
   gespeichert oder gesendet). Zusätzlich liest sie über die Linux-Mediensteuerung (MPRIS), ob dein

@@ -22,6 +22,7 @@ Rechtliches / Datenschutz:
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -91,7 +92,7 @@ def settings() -> dict:
         cur = json.loads(raw) if raw else {}
     except Exception:
         cur = {}
-    s = {**DEFAULTS, **cur}
+    s = {**copy.deepcopy(DEFAULTS), **cur}      # tief kopieren: sonst landen Einwilligungen in der Vorgabe selbst
     if not isinstance(s["use"], list):          # alte Einstellung: ein einzelner Anbieter
         s["use"] = [s["provider"]] if s["provider"] in PROVIDERS else []
     s["use"] = [p for p in dict.fromkeys(s["use"]) if p in PROVIDERS]
@@ -434,11 +435,11 @@ def pick_default(provider: str, ids: list[str]) -> str:
 
 def refresh_models(provider: str, force: bool = False) -> list[str]:
     """Modelle einmal beim Anbieter abrufen und merken; ist noch keins gewählt, ein passendes vorwählen."""
-    s = settings()
-    hit = s["model_list"].get(provider)
+    hit = settings()["model_list"].get(provider)
     if hit and not force:
         return clean_models(provider, hit["ids"])
     ids = clean_models(provider, models(provider)) or []
+    s = settings()          # erst jetzt: während der Abfrage kann eine Einwilligung widerrufen worden sein
     s["model_list"][provider] = {"ids": ids, "t": time.time()}
     cur = s["models"].get(provider) or PROVIDERS[provider].get("default_model")
     if ids and cur not in ids and not provider.startswith("cli_"):
