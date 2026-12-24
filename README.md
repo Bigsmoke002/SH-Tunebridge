@@ -260,6 +260,7 @@ ohne Duplikate. Vor jeder Wiederherstellung wird der aktuelle Stand automatisch 
   Notlösung über BPM (Deezer). **Künstler und Titel werden gegengeprüft**: Tags eines anderen Songs
   (Last.fm-Autokorrektur) zählen nicht, und Künstler-Tags von Namensvettern (z. B. „Kanine“: DnB-Produzent vs.
   Deathcore-Band) werden verworfen, wenn sie nicht zum Song-Genre bzw. zum geprüften Deezer-Künstler passen.
+  Das Tag „hardcore“ allein macht keinen Song zu Hardstyle / Hardcore, denn meist ist Hardcore-Punk gemeint.
 - Vorschlag der passenden Playlist: Genre-/Subgenre-Verteilung, Künstler, Tags und
   Playlist-Name (z.B. „Liquid Vibes“). Passt nichts → neue Genre-Playlist.
 - **Durchgehend**: hört alle paar Sekunden zu und protokolliert jeden neuen Song (z.B. bei DJ-Sets).

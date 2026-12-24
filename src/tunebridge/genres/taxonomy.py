@@ -209,6 +209,11 @@ COMPANION_TAGS = {"jungle"}
 HIPHOP_SIGNALS = {"rap", "hip hop", "hip-hop", "hiphop", "hip-hop/rap", "hip hop/rap", "rap/hip hop", "pop rap",
                   "trap rap", "southern hip hop", "gangsta rap", "cloud rap"}
 
+# „hardcore“ ist ebenfalls doppeldeutig: Hardcore-Techno oder Hardcore-Punk. Bei Last.fm ist meistens Punk gemeint – in einer
+# Stichprobe von 257 Künstlern mit diesem Tag standen bei 180 nur Punk- und Metal-Tags daneben, bei 24 nur Hardstyle/Hardcore.
+# Für Hardstyle / Hardcore zählen diese Namen deshalb nur mit Rückhalt (siehe classify._punk_hardcore).
+HARDCORE_NAMES = {"hardcore", "oldschool hardcore"}
+
 # Familien: Das grobe Genre des Erkennungsdienstes (Shazam/Apple: „Electronic“, „Hip-Hop/Rap“ …) gehört
 # zum Song selbst. Gewinnt ein Genre außerhalb dieser Familie nur knapp, nimmt die App das passende.
 _ELECTRONIC_FAMILY = {"Drum & Bass", "Breakcore", "Dubstep", "House", "Techno", "UK Garage / Bass", "Trance",

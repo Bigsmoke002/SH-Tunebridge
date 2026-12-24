@@ -32,6 +32,12 @@ Der Updater installiert nur signierte Versionen.
   Lo-Fi, Phonk oder Wave; solche Songs bleiben, was sie sind.
 - **„Urban Contemporary“ ist weg.** So heißt ein Radioformat. Die App hatte „Hip-Hop/Rap“ damit verwechselt und es bei
   fast jedem Rap-Song als genauestes Genre angezeigt. Gespeicherte Songs ändern sich auch hier erst mit „Neu einordnen“.
+- **Punk-Bands machen aus Dubstep keinen Hardstyle mehr.** „hardcore“ heißt bei Last.fm meistens Hardcore-Punk; die App
+  las es immer als Hardcore-Techno. Songs von Muerte, Primate oder Jaded galten deshalb als Hardstyle, nur weil eine Band
+  genauso heißt. Das Wort zählt jetzt erst, wenn noch etwas dafür spricht: Apple führt den Song unter „Hardcore“, der Titel
+  oder die Hörer nennen ihn so, oder ein eindeutiges Tag wie „Gabber“ steht dabei. Nennt Apple eine andere Richtung wie
+  „Dance“, zählen auch die übrigen Punk- und Metal-Tags dieser Band nicht. Gespeicherte Songs ändern sich erst mit „Neu
+  einordnen“.
 
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede

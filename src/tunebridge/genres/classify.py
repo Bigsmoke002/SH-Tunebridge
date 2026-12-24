@@ -9,7 +9,8 @@ Ablauf
   3. Nischen-Genres bekommen einen Bonus (siehe taxonomy.PRIORITY)
   4. Beiwörter wie „jungle“ neben „drum and bass“ bestimmen das Untergenre nur bei deutlichem Gewicht
      (siehe taxonomy.COMPANION_TAGS)
-  5. passt gar nichts, aber Tags wie „electronic“/„dance“ sind da -> „Electronic“ (geringe Sicherheit)
+  5. „hardcore“ zählt nur mit Rückhalt als Hardstyle / Hardcore – meist ist Hardcore-Punk gemeint (siehe _punk_hardcore)
+  6. passt gar nichts, aber Tags wie „electronic“/„dance“ sind da -> „Electronic“ (geringe Sicherheit)
 """
 
 from __future__ import annotations
@@ -19,8 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..matching import normalize_ascii as normalize     # Genre-Begriffe sind lateinisch
-from .taxonomy import (COMPANION_TAGS, FALLBACK, FAMILIES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, SERVICE_TAGS, SMALL_STYLES,
-                       TAXONOMY, WEAK_TAGS)
+from .taxonomy import (COMPANION_TAGS, FALLBACK, FAMILIES, HARDCORE_NAMES, HIPHOP_SIGNALS, IGNORED_TAGS, PRIORITY, SERVICE_TAGS,
+                       SMALL_STYLES, TAXONOMY, WEAK_TAGS)
 
 # Synonym -> (Hauptgenre|None, Subgenre|None, Nische|None)
 # 1. großer Katalog (Wikidata/MusicBrainz, ~6 400 Genres, scripts/build-genres.py) und kleine Stile, die dort fehlen
@@ -50,6 +51,11 @@ _IGNORED = {normalize(t) for t in (*IGNORED_TAGS, *FALLBACK)}
 _WEAK = {normalize(k): v for k, v in WEAK_TAGS.items()}
 _COMPANION = {normalize(t) for t in COMPANION_TAGS}
 _HIPHOP = {normalize(t) for t in HIPHOP_SIGNALS}
+_HARDCORE = {normalize(t) for t in HARDCORE_NAMES}
+_HARD, _BAND = "Hardstyle / Hardcore", FAMILIES["Rock / Metal"]
+# Ab diesem Gewicht nennt der Titel („(Hardcore Remix)“) oder nennen die Hörer das Genre dieses einen Songs. Künstler-Tags
+# zählen halb, also höchstens 50 – und können von jemandem stammen, der nur genauso heißt.
+SONG_LEVEL = 80
 # Hauptgenres aus dem großen Katalog, die nicht in unserer Liste stehen („Electronic“ als Sammelbegriff),
 # zählen nur schwach – ein konkretes Tag wie „wave“ soll gegen „witch house -> Electronic“ gewinnen
 GENERIC_FACTOR = 0.3
@@ -130,6 +136,23 @@ _SERVICE = {normalize(k): v for k, v in {
 FAMILY_MARGIN = 0.5   # Kandidat aus der passenden Familie gewinnt, wenn er mind. halb so stark ist
 
 
+def _punk_hardcore(tags: dict[str, float], hint: str | None) -> set[str]:
+    """Die Tags mit dem Wort „hardcore“, sofern sonst nichts für Hardcore-Techno spricht: weder das Dienst-Genre noch der
+    Song selbst noch ein eindeutiges Tag („gabber“, „hardstyle“). Dann ist fast immer Hardcore-Punk gemeint – oft der einer
+    Band, die nur so heißt wie der Künstler. Namen wie „modern hardcore“, die die App nicht kennt, gelten wie „hardcore“."""
+    vague = set()
+    for tag, weight in tags.items():
+        key = normalize(tag)
+        hit, _ = _lookup(key)
+        if not hit or hit[0] != _HARD:
+            continue
+        unclear = key in _HARDCORE or (key.endswith(" hardcore") and key not in _INDEX and hit == _INDEX["hardcore"])
+        if not unclear or weight >= SONG_LEVEL or key in _learned():
+            return set()
+        vague.add(tag)
+    return set() if service_main(hint) == _HARD else vague
+
+
 def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     """tags: {"liquid funk": 100, "drum and bass": 80, ...} (Last.fm-Gewichte 0..100).
     hint: grobes Genre des Erkennungsdienstes für genau diesen Song („Electronic“, „Hip-Hop/Rap“)."""
@@ -149,6 +172,10 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
     trap_w = sum(w for t, w in tags.items() if normalize(t) == "trap")
     rap_w = sum(w for t, w in tags.items() if normalize(t) in _HIPHOP)
     hiphop = rap_w >= 0.2 * trap_w and rap_w > 0 and not any("phonk" in normalize(t) for t in tags)
+    # Nennt der Dienst zu einem Punk-„hardcore“ eine Richtung ohne Rock („Dance“), sind es die Tags einer gleichnamigen Band.
+    # Dann zählen auch ihre übrigen nicht: Kina („Get You The Moon“) ist kein italienischer Punk.
+    punk = _punk_hardcore(tags, hint)
+    namesake = bool(punk and family and not family & _BAND)
     for tag, weight in tags.items():
         key = normalize(tag)
         if key in _FALLBACK:
@@ -167,6 +194,8 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
             unmatched.append(tag)
             continue
         main, sub, niche = hit
+        if tag in punk or (namesake and main in _BAND and weight < SONG_LEVEL):
+            continue
         if key == "trap" and hiphop:
             main, sub, niche = "Hip-Hop", "Trap Rap", None
         matched[tag] = " › ".join(x for x in (main or "?", sub, niche) if x)
@@ -192,6 +221,8 @@ def classify(tags: dict[str, float], hint: str | None = None) -> Classification:
         return max(cands, key=cands.get) if cands else None
 
     if not main_scores:
+        if punk and not fallback:        # nichts anderes bekannt -> lieber eine unsichere Angabe als gar keine
+            fallback[_HARD] = max(tags[t] for t in punk)
         if fallback:
             return Classification(max(fallback, key=fallback.get), None, 0.2, fallback,
                                   niche=pick_niche(None), matched=matched, unmatched=unmatched)
