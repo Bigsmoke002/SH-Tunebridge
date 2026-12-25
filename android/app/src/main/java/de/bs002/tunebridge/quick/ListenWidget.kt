@@ -7,7 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.widget.RemoteViews
 import de.bs002.tunebridge.App
-import de.bs002.tunebridge.MainActivity
+import de.bs002.tunebridge.ListenActivity
 import de.bs002.tunebridge.R
 
 /** Widget für den Startbildschirm: „Erkennen“ (Mikrofon) und „Handy-Ton“, darunter der zuletzt erkannte Song. */
@@ -18,7 +18,7 @@ class ListenWidget : AppWidgetProvider() {
 
     companion object {
         private fun pending(ctx: Context, system: Boolean, code: Int) = PendingIntent.getActivity(
-            ctx, code, MainActivity.listenIntent(ctx, system), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            ctx, code, ListenActivity.intent(ctx, system), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         private fun views(ctx: Context) = RemoteViews(ctx.packageName, R.layout.widget_listen).apply {
             setOnClickPendingIntent(R.id.w_mic, pending(ctx, false, 10))

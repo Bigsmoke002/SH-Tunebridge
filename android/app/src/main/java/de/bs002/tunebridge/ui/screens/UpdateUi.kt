@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.bs002.tunebridge.App
 import de.bs002.tunebridge.BuildConfig
 import de.bs002.tunebridge.ui.components.BtnKind
@@ -101,7 +102,18 @@ fun UpdateBanner(openMore: () -> Unit) {
     val ctx = LocalContext.current
     val st by Updater.state.collectAsState()
     val x = st
+    var askAllow by remember { mutableStateOf(false) }
     if (x !is Updater.State.Downloading && x !is Updater.State.Ready) return
+    if (askAllow) AlertDialog(
+        onDismissRequest = { askAllow = false }, containerColor = Tb.bg2,
+        title = { Text("Einmal erlauben", style = TbType.title, color = Tb.text) },
+        text = {
+            Text("Damit SH-Tunebridge Updates installieren darf, will Android einmal deine Erlaubnis („Unbekannte Apps installieren“). " +
+                "Schalte sie auf der nächsten Seite ein, geh zurück und tippe noch einmal auf „Installieren“.", style = TbType.body, color = Tb.text2)
+        },
+        confirmButton = { TbButton("Erlaubnis öffnen", { askAllow = false; Updater.openInstallSettings(ctx) }, kind = BtnKind.Primary) },
+        dismissButton = { TbButton("Später", { askAllow = false }, kind = BtnKind.Ghost) },
+    )
     Column(
         Modifier.fillMaxWidth().background(Tb.bg2).clickable(onClick = openMore).padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
@@ -110,7 +122,7 @@ fun UpdateBanner(openMore: () -> Unit) {
             is Updater.State.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Update ${x.update.version} geladen und geprüft", style = TbType.small, color = Tb.text, modifier = Modifier.weight(1f))
                 TbButton("Installieren", {
-                    if (Updater.canInstall(ctx)) Updater.install(ctx, x.apk) else openMore()
+                    if (Updater.canInstall(ctx)) Updater.install(ctx, x.apk) else askAllow = true
                 }, kind = BtnKind.Primary, small = true, icon = Ico.Check)
             }
             else -> Unit
@@ -131,16 +143,19 @@ private fun UpdateOffer(u: Updater.Update, load: () -> Unit) {
 @Composable
 private fun InstallButton(r: Updater.State.Ready) {
     val ctx = LocalContext.current
+    // Die Erlaubnis erteilt man in den Android-Einstellungen: nach der Rückkehr neu nachsehen
+    var allowed by remember { mutableStateOf(Updater.canInstall(ctx)) }
+    LifecycleResumeEffect(Unit) { allowed = Updater.canInstall(ctx); onPauseOrDispose { } }
     Text("Version ${r.update.version} geladen und geprüft (SHA-256 passt).", style = TbType.small, color = Tb.text2)
     Spacer(Modifier.height(10.dp))
-    if (!Updater.canInstall(ctx)) {
+    if (!allowed) {
         Text("Android fragt einmal, ob SH-Tunebridge Apps installieren darf („Unbekannte Apps installieren“). Danach hier nochmal tippen.",
             style = TbType.small, color = Tb.warn)
         Spacer(Modifier.height(8.dp))
         TbButton("Erlaubnis öffnen", { Updater.openInstallSettings(ctx) }, kind = BtnKind.Ghost)
         Spacer(Modifier.height(6.dp))
     }
-    TbButton("Jetzt installieren", { Updater.install(ctx, r.apk) }, kind = BtnKind.Primary, icon = Ico.Check, enabled = Updater.canInstall(ctx))
+    TbButton("Jetzt installieren", { Updater.install(ctx, r.apk) }, kind = BtnKind.Primary, icon = Ico.Check, enabled = allowed)
 }
 
 /** Hinweis beim Öffnen, wenn die tägliche Prüfung etwas gefunden hat. */

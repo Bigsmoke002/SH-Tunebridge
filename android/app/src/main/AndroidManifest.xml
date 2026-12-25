@@ -49,14 +49,30 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- „Teilen“ aus Shazam und SoundCloud -->
+        </activity>
+        <!-- Eigene Eingänge ohne Fenster (Entry.kt): Am Hauptfenster würde Android den Auftrag beim nächsten Öffnen wiederholen -->
+        <!-- „Teilen“ aus Shazam und SoundCloud -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter android:label="In SH-Tunebridge übernehmen">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <!-- Schnellkachel und Widget: öffnen die App und erkennen sofort -->
+        <!-- Schnellkachel, Widget und Kurzbefehle: öffnen die App und erkennen sofort -->
+        <activity
+            android:name=".ListenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <service
             android:name=".quick.ListenTile"
             android:exported="true"

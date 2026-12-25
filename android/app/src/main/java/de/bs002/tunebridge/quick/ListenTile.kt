@@ -6,7 +6,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import de.bs002.tunebridge.App
-import de.bs002.tunebridge.MainActivity
+import de.bs002.tunebridge.ListenActivity
 
 /**
  * Schnellkachel „Erkennen“ im Benachrichtigungsfeld: öffnet die App und erkennt sofort – mit der zuletzt gewählten
@@ -23,7 +23,7 @@ class ListenTile : TileService() {
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
-        val intent = MainActivity.listenIntent(this, App.repo.settings.value.system)
+        val intent = ListenActivity.intent(this, App.repo.settings.value.system)
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         } else {

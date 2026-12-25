@@ -25,9 +25,9 @@ class App : Application(), ImageLoaderFactory {
         val icon = android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat_wave)
         sm.dynamicShortcuts = listOf(
             android.content.pm.ShortcutInfo.Builder(this, "listen").setShortLabel("Erkennen").setLongLabel("Song erkennen (Mikrofon)")
-                .setIcon(icon).setIntent(MainActivity.listenIntent(this, false)).build(),
+                .setIcon(icon).setIntent(ListenActivity.intent(this, false)).build(),
             android.content.pm.ShortcutInfo.Builder(this, "listen-system").setShortLabel("Handy-Ton").setLongLabel("Handy-Ton erkennen")
-                .setIcon(icon).setIntent(MainActivity.listenIntent(this, true)).build(),
+                .setIcon(icon).setIntent(ListenActivity.intent(this, true)).build(),
         )
     }
 
@@ -56,6 +56,8 @@ class App : Application(), ImageLoaderFactory {
 
         /** Erkennen von außen angestoßen (Schnellkachel, Widget, App-Kurzbefehl): false = Mikrofon, true = Handy-Ton. */
         val listenRequest = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+        /** Von einer anderen App geteilter Text, den das Hauptfenster gleich übernimmt. */
+        val shareRequest = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
         /** Kurze Meldung unten, optional mit Aktion (z. B. „Rückgängig“). */
         class Snack(val message: String, val action: String? = null, val run: (() -> Unit)? = null)
