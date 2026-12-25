@@ -9,6 +9,8 @@ Genre („Electronic“) oder gar keins, hilft das nicht: Hier fragt sie die Die
 * Eigene Einordnungen und die Gemeinschafts-Datenbank gehen vor: Solche Songs werden gar nicht erst gefragt.
 * Songs bleiben in ihren Playlists. Das Genre zieht dort nur mit, wenn es noch das von der App bestimmte ist.
 * Jeder Song wird sofort gespeichert. Nach „Abbrechen“ oder einem Neustart macht der nächste Klick mit dem Rest weiter.
+* Songs aus SoundCloud-Playlists kennt oft kein anderer Dienst. Dort fragt die App mit dem verbundenen Konto nach dem Genre, das
+  der Künstler angegeben hat – auch wenn sie den Song schon einmal vergeblich nachgeschlagen hat.
 """
 
 from __future__ import annotations
@@ -16,16 +18,17 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import asdict
+from typing import NamedTuple
 
 from .. import config, genredb, ratelimit, store
 from .. import debuglog as dbg
 from ..models import Track
 from .classify import classify, contradicted
-from .learn import _FIXED, LIBRARY
+from .learn import _FIXED, GUESSED, LIBRARY
+from .sources import soundcloud
 
 UNSURE = 0.2              # höchstens so sicher sind grobe Angaben wie „Electronic“ (classify)
 SURE = 0.5                # ein vorhandenes Genre weicht nur, wenn mehr als die Hälfte der Angaben für das neue spricht
-GUESSED = ("bpm", "llm_genre")          # Herkunft: aus dem Tempo oder von der KI geraten, weil die Dienste nur Grobes wussten (enrich)
 AGAIN = 30 * 86400        # so lange heben die Quellen ihre Antworten auf – vorher käme dasselbe heraus
 SECONDS = 8.0             # je Song, gemessen: MusicBrainz erlaubt nur eine Anfrage pro Sekunde und braucht mehrere
 PAUSE = 5.0               # antwortet ein Dienst nicht (MusicBrainz ist öfter überlastet): so lange warten, dann noch einmal …
@@ -49,40 +52,57 @@ def _unsure(t: Track, hint: str | None) -> bool:
     return not c.genre or c.confidence <= UNSURE or (contradicted(c.genre, hint) and not c.titled)
 
 
-def _open() -> tuple[list[Track], int, int]:
-    """Unsichere Songs -> (die, bei denen neu fragen etwas bringen kann – zuerst die aus Playlists und Verlauf, Zahl der erst
-    kürzlich gefragten, Zahl derer, die kein Dienst kennt)."""
+class _Found(NamedTuple):
+    songs: list[Track]        # neu fragen kann etwas bringen – zuerst die aus Playlists und Verlauf
+    recent: int               # erst kürzlich gefragt
+    unknown: int              # kennt kein Dienst
+    there: int                # von diesen beiden stehen so viele bei SoundCloud, aber dort kann die App gerade nicht fragen
+
+
+def _open() -> _Found:
+    """Die Songs mit unsicherem Genre."""
     from .. import consent
     own, fresh = genredb.own_index(), time.time() - AGAIN
-    mine = {k for r in store.all_recognitions() for k in _keys(store.track_of(r["track"]))}      # erkannt: sicher ein Song
+    heard = {k for r in store.all_recognitions() for k in _keys(store.track_of(r["track"]))}     # erkannt: sicher ein Song
+    entries = [(_keys(t), t) for e in store.all_entries() for t in [store.track_of(e["track"])]]
+    where = {k: url for keys, t in entries if (url := soundcloud.address(t)) for k in keys}      # der Song-Speicher kennt sie nicht
+    ask = soundcloud.ready()
     songs: dict[str, Track] = {}
     known: set[str] = set()
     recent: set[str] = set()
     unknown: set[str] = set()
-    for key, t, hint, source, ts in store.song_states() if consent.local("cache") else ():
+    there: set[str] = set()
+    for key, t, hint, source, ts, asked in store.song_states() if consent.local("cache") else ():
         known.add(key)
         song = t.isrc or key                 # ein Song steht unter ISRC und Name im Speicher
         if song in songs or song in recent or song in unknown or source in _FIXED or not _unsure(t, hint) \
                 or genredb.lookup(t, own):
             continue
-        if not _findable(t, hint) and mine.isdisjoint(_keys(t)):
+        keys = _keys(t)
+        url = soundcloud.address(t) or next((where[k] for k in keys if k in where), None)
+        if url and ask:
+            t.ids["soundcloud"] = url        # damit kennt ihn ein Dienst
+        if url and ask and not asked:
+            songs[song] = t                  # dort wurde noch nie gefragt
+        elif not _findable(t, hint) and heard.isdisjoint(keys):
             unknown.add(song)
         elif ts > fresh:
             recent.add(song)
         else:
             songs[song] = t
-    for e in store.all_entries():
-        t = store.track_of(e["track"])
-        mine.update(keys := _keys(t))
+        if url and not ask and song not in songs:
+            there.add(song)
+    for keys, t in entries:
         if not t.genre and known.isdisjoint(keys) and not genredb.lookup(t, own):      # noch nie nachgeschlagen
             songs.setdefault(keys[0], t)
-    return sorted(songs.values(), key=lambda t: mine.isdisjoint(_keys(t))), len(recent), len(unknown)
+    mine = heard.union(*(keys for keys, _ in entries))
+    return _Found(sorted(songs.values(), key=lambda t: mine.isdisjoint(_keys(t))), len(recent), len(unknown), len(there))
 
 
 def _findable(t: Track, hint: str | None) -> bool:
-    """Kennt wenigstens ein Dienst den Song selbst? Sonst ist es fast immer ein Video ohne Musik aus den YouTube-Likes oder ein
-    Upload, den es nur bei SoundCloud gibt. Danach noch einmal zu fragen brachte bei 54 von 54 geprüften nichts, und es
-    verriete nur unnötig etwas. Tags allein zählen nicht: „usa“ gehört zum Künstlernamen und passt auf jeden Namensvetter."""
+    """Kennt wenigstens ein Dienst den Song selbst? Sonst ist es fast immer ein Video ohne Musik aus den YouTube-Likes. Danach
+    noch einmal zu fragen brachte bei 54 von 54 geprüften nichts, und es verriete nur unnötig etwas. Tags allein zählen nicht:
+    „usa“ gehört zum Künstlernamen und passt auf jeden Namensvetter."""
     return bool(t.genre or t.isrc or t.ids or hint)
 
 
@@ -92,10 +112,11 @@ def status() -> dict:
     use = ai.settings()
     asks = bool(use["auto_genre"] and ai.ready()[0])
     out: dict = {"job": job(), "sources": ["Deezer", "Apple", "MusicBrainz"] + ["Last.fm"] * bool(config.opt("LASTFM_API_KEY"))
-                 + ["deine KI"] * asks, "paid": asks and any(ai.PROVIDERS[p]["cloud"] for p in use["use"])}
+                 + ["SoundCloud"] * soundcloud.ready() + ["deine KI"] * asks, "paid": asks and any(ai.PROVIDERS[p]["cloud"] for p in use["use"])}
     if not out["job"] or out["job"]["state"] != "running":
-        songs, recent, unknown = _open()
-        out |= {"open": len(songs), "recent": recent, "unknown": unknown, "seconds": round(len(songs) * SECONDS)}
+        found = _open()
+        out |= {"open": len(found.songs), "recent": found.recent, "unknown": found.unknown, "soundcloud": found.there,
+                "seconds": round(len(found.songs) * SECONDS)}
     return out
 
 
@@ -133,11 +154,15 @@ def job() -> dict | None:
 
 def _run(j: dict) -> None:
     try:
-        songs = _open()[0]
+        connected = soundcloud.ready()
+        songs = _open().songs
         j["total"], failed = len(songs), 0
         entries = _Entries()
         with ratelimit.patient():            # Pausen der Dienste abwarten statt Songs auszulassen
             for t in songs:
+                if connected and soundcloud.address(t) and not soundcloud.ready():      # Anmeldung abgelaufen: bleibt offen
+                    j.update(done=j["done"] + 1, lost=j["lost"] + 1, login=True)
+                    continue
                 for _ in range(TRIES):
                     if j["state"] != "running":
                         return
@@ -182,6 +207,7 @@ def _look_up(j: dict, t: Track, entries: _Entries) -> bool:
     if got and got[2] > j["started"]:
         return True                          # inzwischen schon frisch nachgeschlagen (erkannt, sortiert)
     rec = songcache.as_recognition(store.track_of(got[0]) if got else t, got[1] if got else {})
+    rec.links |= songcache.links_of(t)       # aus der Playlist
     track, extra = enrich.look_up(rec, retry=True)
     if silent := ratelimit.unanswered():
         j["silent"] = silent
@@ -203,7 +229,7 @@ def _take(j: dict, keys: list[str], entries: _Entries, t: Track, rec, track: Tra
         track.ids = {**(old.get("ids") or {}), **track.ids}
         songcache.save(rec, track, {**was, **{k: v for k, v in extra.items() if v is not None or k == "genre_hint"}})
     elif got:
-        store.song_checked(keys)
+        store.song_checked(keys, bool(extra.get("soundcloud")))
     if better:
         entries.move(keys, before, track)
         _move_history(keys, before, track, extra)

@@ -5,7 +5,7 @@
 * Antwortet ein Dienst trotzdem mit „zu viele Anfragen“ (HTTP 429 o. ä.), pausiert die App
   diesen Dienst (Retry-After oder Standardpause) und zeigt das in der Oberfläche an.
 
-Grenzen: Last.fm ≤ 5/s (API-Bedingungen), Deezer 50 pro 5 s (Doku), iTunes-Suche ~20/min (Apple).
+Grenzen: Last.fm ≤ 5/s (API-Bedingungen), Deezer 50 pro 5 s (Doku), iTunes-Suche ~20/min (Apple), SoundCloud ~100/min (Doku).
 Shazam ist inoffiziell und nennt keine Grenze – deshalb bewusst vorsichtig.
 """
 
@@ -44,6 +44,7 @@ LIMITS: dict[str, _Limit] = {
     "itunes": _Limit("iTunes-Suche", 18, 60, gap=0.5, pause=120),
     "musicbrainz": _Limit("MusicBrainz", 1, 1.1, gap=1.1, pause=10),
     "discogs": _Limit("Discogs", 50, 60, gap=0.3, pause=60),            # mit Token 60/min laut Discogs
+    "soundcloud": _Limit("SoundCloud", 80, 60, pause=60),               # nur Nachschlagen (providers/soundcloud.py: ask)
     "audd": _Limit("AudD", 10, 60, gap=1.0, pause=120),
     "acrcloud": _Limit("ACRCloud", 10, 60, gap=1.0, pause=120),
 }

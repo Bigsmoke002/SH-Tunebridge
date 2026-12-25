@@ -5,7 +5,8 @@ Konto ein Artist-Pro-Abo. developers.soundcloud.com → „Create a new applicat
   http://127.0.0.1:8765/api/oauth/soundcloud/callback  eintragen → Client-ID und Client-Secret hier eintragen.
 SoundCloud behandelt alle Apps als „vertraulich“, deshalb ist das Secret nötig. Es ist DEIN Secret und bleibt
 nur auf deinem Rechner – kein Server dazwischen. Login: OAuth 2.1 mit PKCE auf secure.soundcloud.com.
-Gelesen werden deine Playlists und Likes (Titel, Künstler, Cover-Adresse) – nie Musik.
+Gelesen werden deine Playlists und Likes (Titel, Künstler, Cover-Adresse) – nie Musik. Bei Songs, deren Genre kein anderer
+Dienst kennt, auch das Genre, das der Künstler angegeben hat (genres/sources/soundcloud.py).
 Übertragen: Songs per Titel/Künstler suchen, private Playlist anlegen oder in eine bestehende eigene Playlist
 einfügen (höchstens 500 Songs pro Playlist – Grenze von SoundCloud), Songs liken.
 """
@@ -14,6 +15,8 @@ from __future__ import annotations
 
 import httpx
 
+from .. import ratelimit
+from ..genres.sources.soundcloud import remember, song_url
 from ..models import Track
 from .base import Rest
 from .oauth import OAuthError, OAuthProvider
@@ -21,6 +24,7 @@ from .oauth import OAuthError, OAuthProvider
 API = "https://api.soundcloud.com"
 MAX_ITEMS = 2000
 MAX_PLAYLIST = 500          # SoundCloud nimmt nicht mehr Songs pro Playlist an
+_http = httpx.Client(timeout=20, follow_redirects=True, event_hooks=ratelimit.httpx_hooks("soundcloud", max_wait=3))
 
 
 class NotNow(OAuthError):
@@ -38,8 +42,9 @@ def to_track(t: dict) -> Track:
     art = t.get("artwork_url") or (t.get("user") or {}).get("avatar_url")
     if art:
         art = art.replace("-large.", "-t300x300.")
+    remember(t)
     return Track(title=title, artists=artists, duration_ms=t.get("duration"), isrc=pm.get("isrc") or None,
-                 cover=art, ids={"soundcloud": t.get("permalink_url") or str(t.get("id") or "")})
+                 cover=art, ids={"soundcloud": song_url(t.get("permalink_url") or "") or str(t.get("id") or "")})
 
 
 class SoundCloud(OAuthProvider):
@@ -96,6 +101,19 @@ class SoundCloud(OAuthProvider):
         if r.status_code >= 400:
             raise OAuthError(f"SoundCloud: {r.text[:200]}")
         return {} if r.status_code == 204 or not getattr(r, "text", "x") else r.json()
+
+    def ask(self, path: str, **params) -> dict | None:
+        """Etwas nachschlagen, im erlaubten Takt (ratelimit). None = gibt es dort nicht oder ist nicht öffentlich."""
+        for _ in range(2):          # „Zu viele Anfragen“: Beim zweiten Mal wartet ratelimit die Pause ab oder meldet LimitReached
+            r = _http.get(API + path, params=params, headers={"Authorization": f"OAuth {self._access()}",
+                                                              "Accept": "application/json; charset=utf-8"})
+            if r.status_code != 429:
+                break
+        if r.status_code == 401:
+            raise NotNow("SoundCloud-Anmeldung abgelaufen – bitte neu verbinden")
+        if r.status_code in (403, 404):
+            return None
+        return r.raise_for_status().json()
 
     def _pages(self, path: str, **params) -> list[dict]:
         out: list[dict] = []
@@ -163,6 +181,7 @@ class SoundCloud(OAuthProvider):
             return None
         if ref.isdigit():
             return int(ref)
+        ref = song_url(ref)         # ältere Einträge tragen noch den Anhang der API
         if ref not in self._sc_ids:
             try:
                 d = self._req("GET", "/resolve", params={"url": ref})

@@ -88,6 +88,8 @@ def song_entries(limit: int = 200) -> list[dict]:
         if r["ts"] <= since:
             continue
         t, x = r["track"], r["extra"]
+        if r["engine"] == "player" or (x.get("genre_source") or "").startswith("soundcloud"):
+            continue        # Titel, die nur der Player meldet, und Genres von SoundCloud gibt die App nicht weiter
         out.append({"uid": r["uid"], "zeit": _day(r["ts"]), "art": "erkannt", "_ts": r["ts"],
                     "song": {"artist": ", ".join(t.get("artists") or []), "title": t.get("title"), "isrc": t.get("isrc")},
                     "details": {"genre": t.get("genre"), "subgenre": t.get("subgenre"), "nische": t.get("niche"),

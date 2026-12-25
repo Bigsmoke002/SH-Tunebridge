@@ -79,7 +79,7 @@ Marken gehören ihren jeweiligen Inhabern und dienen nur der Beschreibung, womit
 | Spotify | offiziell (Web API mit deiner eigenen Spotify-App, Client-ID; Besitzer braucht Premium) | eigene Playlists lesen/anlegen, Lieblingssongs |
 | Claude, OpenAI, Gemini | offiziell (dein eigener API-Key, nur nach Zustimmung) | optionale KI-Analyse von Songs/Playlists |
 | YouTube | offiziell (YouTube Data API: Google-Login mit deiner eigenen OAuth-App; Schreibrecht erst beim Übertragen; oEmbed für Links) | Playlists und „Mag ich“ lesen, Links einlesen, Playlists übertragen (ca. 60–70 Songs/Tag) |
-| SoundCloud | offiziell (SoundCloud API mit deiner eigenen App – Konto braucht Artist Pro; oEmbed für Links) | Playlists und Likes lesen, Links einlesen |
+| SoundCloud | offiziell (SoundCloud API mit deiner eigenen App – Konto braucht Artist Pro; ohne Konto oEmbed für einzelne Songs) | Playlists und Likes lesen, Links einlesen, Genre-Angabe des Künstlers |
 | AudD, ACRCloud | offiziell (dein eigener API-Key) | optionale Erkennung mit Audio-Ausschnitt |
 | Last.fm | offiziell (dein eigenes API-Konto; Login über die Last.fm-Web-Anmeldung) | Genre-Tags, Loved Tracks |
 | Deezer | offiziell (öffentliche API ohne Login) | Cover, Hörprobe, BPM, Genre |
@@ -171,7 +171,8 @@ Eigene Schlüssel trägst du unter *Dienste → Konten* ein (alle auf einmal: *E
 **Erkennen & Entdecken**
 - *Erkennen*: Mikrofon, Desktop-Ton oder (Linux) eine einzelne Anwendung; Shazam plus optional AudD/ACRCloud,
   Slowed/Sped-up/Nightcore-Varianten, lokale Wiedererkennung bekannter Songs, „Durchgehend“ für DJ-Sets,
-  „Was spielt gerade?“ (Linux, MPRIS). Die Ansicht unter dem Song ist anpassbar (Reihenfolge, Bereiche ausblenden).
+  „Was spielt gerade?“ (Linux, MPRIS): Kennt kein Dienst den Song, etwa einen Upload bei SoundCloud, übernimmt ein Klick,
+  was der Player meldet. Die Ansicht unter dem Song ist anpassbar (Reihenfolge, Bereiche ausblenden).
 - *Song-Details*: Genre/Subgenre mit Quelle, Hörprobe, „Öffnen in …“, Kaufen ohne Provision, offizieller Player
   (erst nach Klick), Mehr vom Künstler, KI-Musik-Hinweis, Einsortieren, Ähnliche Songs, „Passt dazu“.
 - *Ähnliche Songs* zeigen BPM, Camelot-Tonart und Energie (lokal aus der Hörprobe gemessen) und „mixbar“.
@@ -349,13 +350,15 @@ Titel/Künstler/Dauer. Remix/VIP/Edit wird **nicht** mit dem Original verwechsel
   gilt es vor allen Tags; die gehören oft zum Original. „(Acoustic)“ nennt nur die Fassung und bleibt ein Hinweis
   unter mehreren.
 - Quellen: **Last.fm**, **MusicBrainz** (Song + geprüfter Künstler), Apple-/Deezer-Genres (fertig).
+- `genres/sources/soundcloud.py`: Kennt keine dieser Quellen einen Song von **SoundCloud** genau, zählt das Genre, das der
+  Künstler dort angegeben hat (offizielle API, nur mit verbundenem Konto), sonst als Schätzung das seiner übrigen Songs.
+  Nach den Regeln von SoundCloud bleiben seine Angaben nur im Arbeitsspeicher und gehen an keine KI.
 - **Eigene Einordnungen** (`genredb.py`, Seite *Genres prüfen*): Playlists einordnen lassen (App-Ergebnis,
   Genre-Name der Playlist – nur lokal ausgewertet –, optional eine KI, die nur Künstler/Titel/Album/Tempo sieht),
   Vorschläge bestätigen oder korrigieren; im Song-Detail „Genre festlegen“. Eigene Einordnungen gelten sofort.
   Mit Einwilligung fließen sie pseudonym in die **Gemeinschafts-Genre-Datenbank** (erst ab mehreren unabhängigen
   Installationen, signiert mit dem Release-Schlüssel, Namespace `sh-tunebridge-genredb`).
-  Geplant: Discogs-Styles, SoundCloud-Tags,
-  optional **Audio-Analyse** (Essentia, Discogs-400-Modell, lokal) über 30-s-Previews
+  Geplant: Discogs-Styles, optional **Audio-Analyse** (Essentia, Discogs-400-Modell, lokal) über 30-s-Previews
   (z. B. Deezer) – für Songs ohne brauchbare Tags.
 
 ## Roadmap

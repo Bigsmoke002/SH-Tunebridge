@@ -330,10 +330,11 @@ def track_of(d: dict) -> Track:
 
 
 # ------------------------------------------------------------ Verlauf
-def add_recognition(source: str, engine: str, agreement: int, track: Track, extra: dict) -> int:
+def add_recognition(source: str, engine: str, agreement: int, track: Track, extra: dict, ts: float | None = None) -> int:
+    """ts: wann der Song lief – für nachträglich übernommene."""
     with _conn() as c:
         cur = c.execute("INSERT INTO recognitions(uid,ts,host,source,engine,agreement,track,extra) VALUES(?,?,?,?,?,?,?,?)",
-                        (uuid.uuid4().hex, time.time(), HOST, source, engine, agreement,
+                        (uuid.uuid4().hex, ts or time.time(), HOST, source, engine, agreement,
                          json.dumps(asdict(track), ensure_ascii=False), json.dumps(extra, ensure_ascii=False)))
         return cur.lastrowid
 
@@ -655,20 +656,23 @@ def song_origins() -> dict[str, dict]:
 
 def song_states():
     """Was „Neu nachschlagen“ (genres/recheck.py) von jedem gespeicherten Song wissen muss, einer nach dem anderen:
-    (Schlüssel, Song ohne Anzeige-Angaben, Genre der Dienste, Herkunft, wann zuletzt nachgeschlagen)."""
+    (Schlüssel, Song ohne Anzeige-Angaben, Genre der Dienste, Herkunft, wann zuletzt nachgeschlagen, auch schon bei SoundCloud?)."""
     with _conn() as c:
         for r in c.execute("SELECT key, ts, json_extract(track,'$.title') title, json_extract(track,'$.artists') artists, "
                            "json_extract(track,'$.isrc') isrc, json_extract(track,'$.genre') genre, json_extract(track,'$.ids') ids, "
                            "json_extract(track,'$.tags') tags, json_extract(extra,'$.genre_hint') hint, "
-                           "json_extract(extra,'$.genre_source') source FROM songs"):
+                           "json_extract(extra,'$.genre_source') source, json_extract(extra,'$.soundcloud') sc FROM songs"):
             yield (r["key"], Track(title=r["title"] or "", artists=json.loads(r["artists"] or "[]"), isrc=r["isrc"], genre=r["genre"],
-                                   ids=json.loads(r["ids"] or "{}"), tags=json.loads(r["tags"] or "{}")), r["hint"], r["source"], r["ts"])
+                                   ids=json.loads(r["ids"] or "{}"), tags=json.loads(r["tags"] or "{}")), r["hint"], r["source"], r["ts"],
+                   bool(r["sc"]))
 
 
-def song_checked(keys: list[str]) -> None:
-    """Nachgeschlagen, aber nichts Besseres gefunden: Der Song bleibt, wie er ist – nur das Datum der Abfrage ist neu."""
+def song_checked(keys: list[str], soundcloud: bool = False) -> None:
+    """Nachgeschlagen, aber nichts Besseres gefunden: Der Song bleibt, wie er ist – nur das Datum der Abfrage ist neu und
+    ob auch SoundCloud gefragt wurde."""
     with _conn() as c:
-        c.execute(f"UPDATE songs SET ts=? WHERE key IN ({','.join('?' * len(keys))})", [time.time(), *keys])
+        c.execute(f"UPDATE songs SET ts=?{", extra=json_set(extra,'$.soundcloud',json('true'))" if soundcloud else ''} "
+                  f"WHERE key IN ({','.join('?' * len(keys))})", [time.time(), *keys])
 
 
 def stored_songs(where: str = "1"):
@@ -741,6 +745,13 @@ def misses(limit: int = 300) -> list[dict]:
             d[k] = json.loads(d[k]) if d[k] else None
         out.append(d)
     return out
+
+
+def miss_solved(player: dict) -> int:
+    """Der Song steht jetzt im Verlauf: alle Einträge weg, bei denen derselbe lief."""
+    with _conn() as c:
+        return c.execute("DELETE FROM misses WHERE kind='unerkannt' AND json_extract(player,'$.title')=? "
+                         "AND json_extract(player,'$.artist')=?", (player.get("title"), player.get("artist"))).rowcount
 
 
 def miss_update(mid: int, note: str | None = None, sent: float | None = None) -> None:

@@ -807,12 +807,14 @@ const SongView = {
       x.genre_source === "bpm" ? `<span class="chip chip--warn">Genre über BPM geschätzt</span>` : "",
       x.genre_source === "llm" ? `<span class="chip chip--warn">Subgenre vom LLM</span>` : "",
       x.genre_source === "llm_genre" ? `<span class="chip chip--warn">Genre vom LLM geschätzt</span>` : "",
+      x.genre_source === "soundcloud" ? `<a class="chip" href="${esc(x.links?.soundcloud || "https://soundcloud.com")}" target="_blank" rel="noopener" title="So hat es der Künstler beim Hochladen angegeben. Öffnet den Song bei SoundCloud">Genre laut SoundCloud</a>` : "",
+      x.genre_source === "soundcloud_artist" ? `<span class="chip chip--warn" title="Zu diesem Song hat der Künstler bei SoundCloud kein genaues Genre angegeben. Geschätzt nach seinen übrigen Songs dort">Genre geschätzt</span>` : "",
       t.genre === "Electronic" ? `<span class="chip chip--warn">nur grob bekannt</span>` : "",
       x.genre_source === "eigene Einordnung" ? `<span class="chip chip--own" title="Von dir festgelegt – gilt vor allem anderen">${icon("check")}deine Einordnung</span>` : "",
       x.genre_source === "Gemeinschafts-Datenbank" ? `<span class="chip chip--own" title="Aus der Gemeinschafts-Datenbank (signiert, ${x.genredb?.votes || "mehrere"} Stimmen)">${icon("stack")}Gemeinschaft</span>` : "",
       SongLayout.get().hidden.includes("ai") ? "" : aiChip(x.ai),
       x.version ? `<span class="chip chip--version" title="${x.speed ? "Erst nach Tempo-Korrektur erkannt – angezeigt wird das Original" : "Version laut Titel – Genre & Empfehlungen vom Original"}">${icon("wave")}${esc(x.version)}</span>` : ""].join("");
-    const engines = x.engines?.length ? `Erkannt von ${x.engines.map(linkName).join(", ")}${x.agreement > 1 ? ` · ${x.agreement} Dienste einig` : ""}` : "";
+    const engines = x.engines?.[0] === "player" ? "Titel laut deinem Player" : x.engines?.length ? `Erkannt von ${x.engines.map(linkName).join(", ")}${x.agreement > 1 ? ` · ${x.agreement} Dienste einig` : ""}` : "";
     const origin = x.local ? `Lokal wiedererkannt – keine Online-Abfrage` : x.cached ? `Infos aus dem Song-Speicher (Stand ${new Date(x.cached * 1000).toLocaleDateString("de-DE")}) – keine Online-Abfrage` : "";
     const unsure = r.id != null && x.unsure ? `<div class="notice unsure-box">${icon("info")}<div><b>Unsicherer Treffer: stimmt das?</b> Nur Shazam hat ihn gefunden, und nur mit Tempo-Abweichung. Das passiert bei Slowed- und Sped-up-Versionen oder wenn ein ähnlicher Song gemeint ist.
         <div class="btn-row"><button class="btn btn--sm btn--primary" data-verdict="1" title="Merkt sich diese Stelle lokal – nächstes Mal ohne Shazam-Anfrage">${icon("check")}Stimmt</button><button class="btn btn--sm btn--ghost" data-verdict="0" title="Aus dem Verlauf entfernen">Falsch</button></div></div></div>` : "";
@@ -1802,12 +1804,28 @@ function renderListenState() {
   else if (L.msg) [a, b] = L.msg;
   else if (song) [a, b] = ["Nächster Song?", `${L.mode === "mic" ? "Mikrofon" : "Ton vom PC"}, ${L.auto ? "durchgehend" : "ein Song"}`];
   else [a, b] = ["Zum Erkennen klicken", L.auto ? "Erkennt jeden neuen Song, bis du stoppst" : ""];
-  const offer = !L.busy && !run && (L.longOffer || L.tempoOffer);
-  st.innerHTML = `<strong>${esc(a)}</strong><span>${esc(b || "")}</span>${offer ? `<div class="btn-row">
+  const player = !L.busy && !run && L.player, offer = !L.busy && !run && (L.longOffer || L.tempoOffer || L.player);
+  st.innerHTML = `<strong>${esc(a)}</strong><span>${esc(b || "")}</span>${player ? `<p class="orb-player">Dein Player meldet: <b>${esc(player.artist)} – ${esc(player.title)}</b></p>` : ""}${offer ? `<div class="btn-row">
+    ${player ? `<button class="btn btn--sm btn--primary" id="takeBtn" title="Legt den Song in den Verlauf und schlägt Genre und Cover nach. Diese Stelle erkennt die App beim nächsten Mal selbst">Diesen Song übernehmen</button>` : ""}
     ${L.longOffer ? `<button class="btn btn--sm" id="longBtn" title="Nimmt 20 Sekunden auf und schickt Shazam den mittleren Abschnitt – hilft, wenn der Anfang ein leises Intro oder Gerede war. Weiterhin nur eine Shazam-Anfrage.">Länger aufnehmen (20 s)</button>` : ""}
     ${L.tempoOffer ? `<button class="btn btn--sm btn--ghost" id="tempoBtn" title="Nimmt neu auf und fragt Shazam zusätzlich mit 2–3 umgerechneten Tempi – kostet mehr Anfragen">Als Slowed- oder Sped-up-Version suchen</button>` : ""}</div>` : ""}`;
+  $("#takeBtn", st)?.addEventListener("click", takePlayer);
   $("#longBtn", st)?.addEventListener("click", () => listenOnce({ seconds: 20 }));
   $("#tempoBtn", st)?.addEventListener("click", () => listenOnce({ tempo: true }));
+}
+
+// Kein Dienst kennt den Song, aber der Player hat Titel und Künstler gemeldet. Erst dieser Klick schlägt damit etwas nach.
+async function takePlayer() {
+  const L = S.listen, p = L.player;
+  if (!p || L.busy) return;
+  L.busy = true; L.phase = "rec2"; L.player = null; L.longOffer = L.tempoOffer = false;
+  renderListenState(); ringProgress();
+  try {
+    const r = await api("/api/listen/take", { method: "POST", body: { id: p.id } });
+    L.current = r; L.lastKey = r.key; L.msg = null;
+    drawListen(); refreshMeta();
+  } catch (e) { L.msg = ["Nicht übernommen", e.message]; }
+  L.busy = false; renderListenState(); ringProgress();
 }
 
 function ringProgress() {
@@ -1895,7 +1913,7 @@ async function listenOnce(opts = {}) {
     L.msg = ["Shazam-Limit erreicht", `Nichts aufgenommen – wieder frei in ${Limits.wait("shazam")} s`]; renderListenState();
     return;
   }
-  L.busy = true; L.phase = "rec"; L.started = Date.now(); L.msg = null; L.tempoOffer = false; L.longOffer = false;
+  L.busy = true; L.phase = "rec"; L.started = Date.now(); L.msg = null; L.tempoOffer = false; L.longOffer = false; L.player = null;
   const secs = opts.seconds || L.seconds;
   L.tempoRun = !!opts.tempo;
   let last = null;
@@ -1909,6 +1927,7 @@ async function listenOnce(opts = {}) {
     last = r;
     L.tempoOffer = !L.auto && !r.same && !!r.tempo_offer;
     L.longOffer = !L.auto && !r.found && !r.silent && !r.limited && secs < 20;
+    L.player = r.player || null;
     if (!r.found && r.silent) L.msg = ["Kein Ton angekommen", `Pegel ${Math.round(r.level_db)} dB – anderes Gerät wählen oder „Gerät mit Signal finden“`];
     else if (r.limited || (!r.found && /Limit|antwortet nicht/.test(r.errors?.shazam || ""))) {
       L.msg = ["Shazam-Limit erreicht", (r.errors?.shazam || "").replace(/^\w+: /, "")];
@@ -1938,18 +1957,26 @@ async function listenOnce(opts = {}) {
 /* ---------- Verlauf (samt „Nicht erkannt“) */
 Views.history = async (main, _, params) => {
   main.innerHTML = `<div class="page"><div class="page-head"><h1>Verlauf</h1></div>${skeletonRows(6)}</div>`;
-  const [items, miss] = await Promise.all([api("/api/history?limit=5000"), api("/api/misses").catch(() => null)]);
-  const multiHost = new Set(items.map(i => i.host)).size > 1, nMiss = miss?.items?.length || 0;
-  if (multiHost) items.forEach(i => { i.where = i.host; });
-  let q = "", gf = "", of = params?.get("zeigen") === "fehlt" ? "miss" : "";
-  const origin = i => i.source === "shazam-app" ? "shazam" : (i.host || "").startsWith("Handy") ? "handy" : "pc";
-  const origins = [["pc", "Am PC"], ["handy", "Am Handy"], ["shazam", "Shazam-App"]].map(([k, l]) => [k, l, items.filter(i => origin(i) === k).length]).filter(x => x[2]);
-  const genres = [...new Set(items.map(i => i.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+  let items, miss, q = "", gf = "", of = params?.get("zeigen") === "fehlt" ? "miss" : "";
+  const load = async () => {
+    [items, miss] = await Promise.all([api("/api/history?limit=5000"), api("/api/misses").catch(() => null)]);
+    if (new Set(items.map(i => i.host)).size > 1) items.forEach(i => { i.where = i.host; });
+  };
+  await load();
+  const origin = i => i.source === "shazam-app" ? "shazam" : (i.host || "").startsWith("Handy") ? "handy" : "pc", num = n => n.toLocaleString("de-DE");
   main.innerHTML = `<div class="page view-enter"><div class="page-head"><h1>Verlauf</h1></div>
     <div class="bar-row"><div class="input-icon grow">${icon("search")}<input class="input" id="hq" placeholder="Titel oder Künstler suchen …" aria-label="Verlauf durchsuchen"></div>
-      <select class="select" id="ho" aria-label="Woher"><option value="">Alle Quellen (${items.length.toLocaleString("de-DE")})</option>${origins.map(([k, l, n]) => `<option value="${k}">${l} (${n.toLocaleString("de-DE")})</option>`).join("")}<option value="miss">Nicht erkannt (${nMiss})</option></select>
-      <select class="select" id="hf" aria-label="Genre"><option value="">Alle Genres</option>${genres.map(g => `<option>${esc(g)}</option>`).join("")}</select></div>
+      <select class="select" id="ho" aria-label="Woher"></select><select class="select" id="hf" aria-label="Genre"></select></div>
     <div id="hNote"></div><div class="rows" id="hrows"></div></div>`;
+  const fill = () => {                                             // Auswahlfelder samt Zahlen
+    const ho = $("#ho", main), hf = $("#hf", main); if (!ho) return false;     // Seite inzwischen gewechselt
+    const origins = [["pc", "Am PC"], ["handy", "Am Handy"], ["shazam", "Shazam-App"]].map(([k, l]) => [k, l, items.filter(i => origin(i) === k).length]).filter(x => x[2]);
+    const genres = [...new Set(items.map(i => i.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+    ho.innerHTML = `<option value="">Alle Quellen (${num(items.length)})</option>${origins.map(([k, l, n]) => `<option value="${k}">${l} (${num(n)})</option>`).join("")}<option value="miss">Nicht erkannt (${num(miss?.items?.length || 0)})</option>`;
+    hf.innerHTML = `<option value="">Alle Genres</option>${genres.map(g => `<option>${esc(g)}</option>`).join("")}`;
+    ho.value = of; hf.value = gf; return true;
+  };
+  fill();
   const draw = () => {
     const box = $("#hrows"), missing = of === "miss", note = $("#hNote");
     $("#hq").disabled = $("#hf").disabled = missing; box.classList.toggle("rows", !missing);
@@ -1957,7 +1984,7 @@ Views.history = async (main, _, params) => {
         <a class="btn btn--sm btn--primary" href="#/services?svc=shazam&pl=h0&name=${enc("Shazams vom Handy")}">${icon("split")}Einsortieren</a></div>`
       : missing ? `<p class="page-note">Songs, die nicht erkannt wurden oder kein Genre bekamen. Weitergegeben wird nur, was du erlaubt hast oder selbst sendest.</p>` : "";
     hydrateIcons(note);
-    if (missing) return Misses.render(box);
+    if (missing) return Misses.render(box, () => load().then(() => { if (fill() && of !== "miss") draw(); }, () => null));
     const f = items.filter(i => (!gf || i.genre === gf) && (!of || origin(i) === of) && (!q || `${i.title} ${i.artists.join(" ")}`.toLowerCase().includes(q)));
     box.innerHTML = f.length ? f.map(songRow).join("") : items.length ? `<div class="cell-sub" style="padding:16px 12px">Nichts gefunden.</div>`
       : `<div class="empty">${icon("clock")}<h3>Noch leer</h3><p>Erkannte Songs landen automatisch hier.</p></div>`;
@@ -1965,7 +1992,7 @@ Views.history = async (main, _, params) => {
     onRows(box, id => openDrawer(() => api(`/api/recognition/${id}`)));
   };
   $("#hq").oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
-  $("#ho").value = of; $("#ho").onchange = e => { of = e.target.value; draw(); };
+  $("#ho").onchange = e => { of = e.target.value; draw(); };
   $("#hf").onchange = e => { gf = e.target.value; draw(); };
   draw();
 };
@@ -3757,7 +3784,7 @@ const GenreDB = {
     const box = $("#modal");
     $("[data-g]", box).onchange = e => { $("[data-s]", box).outerHTML = this.subSel(e.target.value, null); };
   },
-  SRC: { playlist: "aus dem Playlist-Namen", app: "von der App", ki: "von der KI", korrektur: "von dir geändert" },
+  SRC: { playlist: "aus dem Playlist-Namen", app: "von der App", ki: "von der KI", korrektur: "von dir geändert", soundcloud: "laut SoundCloud" },
   VIEWS: [["pruefen", "Bitte prüfen"], ["ok", "Passt"], ["offen", "Unbekannt"], ["eingeordnet", "Schon eingeordnet"], ["alle", "Alle"]],
   /* Warum schlägt die App das vor? Kurz, solange sich alle einig sind; sonst sagt jede Quelle ihre Meinung */
   why(it) {
@@ -4458,8 +4485,9 @@ const Genres = {
       hint.textContent = run ? "Läuft im Hintergrund weiter, solange die App offen ist. Fertige Songs sind schon gespeichert"
         : d.open ? `${have(d.open)} nur ein grobes Genre wie „Electronic“, gar keins oder eins, dem ein Dienst widerspricht. Die App fragt ${list(src)} noch einmal nach Künstler und Titel. Das dauert etwa ${roughTime(d.seconds)}${d.paid ? `. Die KI bekommt dabei bis zu ${num(d.open * 2)} Fragen, das kann bei deinem Anbieter Geld kosten` : ""}`
         : d.recent ? `${nSongs(d.recent)} ${d.recent === 1 ? "bleibt" : "bleiben"} unsicher. Die Dienste wussten in den letzten 30 Tagen nicht mehr, später lohnt es sich wieder` : "Gerade ist bei keinem Song das Genre unsicher";
-      if (!run) note.textContent = !d.unknown ? "" : d.unknown === 1 ? " Einen weiteren Eintrag kennt kein Dienst. Nach ihm fragt die App nicht noch einmal."
-        : ` Weitere ${num(d.unknown)} Einträge kennt kein Dienst, meist Videos ohne Musik. Nach ihnen fragt die App nicht noch einmal.`;
+      if (!run) note.textContent = (!d.unknown ? "" : d.unknown === 1 ? " Einen weiteren Eintrag kennt kein Dienst. Nach ihm fragt die App nicht noch einmal."
+        : ` Weitere ${num(d.unknown)} Einträge kennt kein Dienst, meist Videos ohne Musik. Nach ihnen fragt die App nicht noch einmal.`)
+        + (d.soundcloud ? ` ${nSongs(d.soundcloud)} ohne sicheres Genre ${d.soundcloud === 1 ? "steht" : "stehen"} bei SoundCloud. Ist dein Konto dort verbunden (Dienste › Konten), liest die App das Genre mit, das der Künstler angegeben hat.` : "");
       if (run) {
         if (!P) {
           out.innerHTML = `<div class="card panel scan"><div class="prog"><div><b>Schlage Genres nach</b><span class="muted num"></span><button class="btn btn--sm btn--ghost">Abbrechen</button></div><i><b></b></i></div><p class="note"></p></div>`;
@@ -4474,10 +4502,11 @@ const Genres = {
       P = null;
       if (!j) return;
       const done = j.state === "done", text = [
-        done && j.total && j.lost === j.total ? "Die Dienste haben gerade nicht geantwortet. Klick später noch einmal."
+        done && j.total && j.lost === j.total ? (j.login ? "Nichts nachgeschlagen." : "Die Dienste haben gerade nicht geantwortet. Klick später noch einmal.")
           : done ? (j.better ? `Fertig: ${num(j.better)} von ${nSongs(j.total)} ${j.better === 1 ? "hat" : "haben"} jetzt ein besseres Genre.` : "Fertig. Die Dienste wissen zu diesen Songs nicht mehr als vorher.")
           : j.state === "error" ? j.error : `Abgebrochen nach ${num(j.done)} von ${nSongs(j.total)}. Der nächste Klick macht mit dem Rest weiter.`,
-        !done && better(j), done && j.lost && j.lost < j.total && `${nSongs(j.lost)} ${j.lost === 1 ? "bleibt" : "bleiben"} offen, weil ein Dienst nicht geantwortet hat.`].filter(Boolean).join(" ");
+        !done && better(j), done && j.login && `Deine Anmeldung bei SoundCloud ist abgelaufen, ${nSongs(j.lost)} ${j.lost === 1 ? "bleibt" : "bleiben"} deshalb offen. Verbinde das Konto unter Dienste › Konten neu und klick noch einmal.`,
+        done && !j.login && j.lost && j.lost < j.total && `${nSongs(j.lost)} ${j.lost === 1 ? "bleibt" : "bleiben"} offen, weil ein Dienst nicht geantwortet hat.`].filter(Boolean).join(" ");
       out.innerHTML = `<div class="notice">${icon(done ? "check" : "info")}<div>${esc(text)}</div></div>
         ${j.changes.length ? fold("Was sich geändert hat", j.better > j.changes.length ? `Die ersten ${j.changes.length}` : "", `<div id="gtReL"></div>`, { n: j.better, id: "gtFN" }) : ""}`;
       hydrateIcons(out);
@@ -4901,7 +4930,7 @@ const AI = {
 /* ---------- Dienste › Link oder Datei: Songliste einlesen, reinhören, auswählen, übernehmen oder sortieren lassen */
 const LinkImp = { job: null, url: "", err: "", off: new Set(), ai: null, T: null, auto: false };
 const LINK_KINDS = [["spotify", "Playlists, Alben, Songs. Ohne Konto bis 100 Songs"], ["deezer", "Playlists, Alben, Songs und öffentliche Profile"], ["apple", "Playlists, Alben, Songs"], ["youtube", "Playlists und Videos. Ohne Schlüssel bis 100"],
-  ["tidal", "Playlists, Alben, Songs. Nur mit verbundenem Konto"], ["soundcloud", "Einzelne Songs"], ["lastfm", "Lieblingssongs eines Profils. Braucht den Last.fm-Schlüssel"]];
+  ["tidal", "Playlists, Alben, Songs. Nur mit verbundenem Konto"], ["soundcloud", "Einzelne Songs. Playlists nur mit verbundenem Konto"], ["lastfm", "Lieblingssongs eines Profils. Braucht den Last.fm-Schlüssel"]];
 const LINK_FILES = [["spotify", "Datenexport als .zip"], ["youtube", "Google Takeout als .zip"], ["apple", "Mediathek als .xml"], ["shazam", "Shazam-Liste als .csv"]];
 function linkOpen(job) { Object.assign(LinkImp, { job, err: "", off: new Set(), ai: null, T: null }); if (location.hash === "#/links") route(); else location.hash = "#/links"; }
 
@@ -5031,8 +5060,9 @@ const Consent = {
       "Treffer-Kandidaten und – falls erlaubt – was laut Player lief. Damit kannst du (und auf Wunsch der Entwickler) Lücken finden. " +
       "Bleibt auf deinem Rechner, max. 1000 Einträge, jederzeit löschbar."],
     ["player", "Was spielt gerade? (Infos aus deinem Player)",
-      "Liest lokal Titel, Künstler, Album und Länge aus deinem Player/Browser. Wird genutzt für „Durchgehend“ (Songwechsel sofort bemerken) " +
-      "und als Hinweis in der Liste „Nicht erkannt“. Gespeichert wird nur das Nötigste: keine lokalen Dateipfade, Web-Adressen ohne Tracking-Parameter."],
+      "Liest lokal Titel, Künstler, Album und Länge aus deinem Player/Browser. Wird genutzt für „Durchgehend“ (Songwechsel sofort bemerken), " +
+      "als Hinweis in der Liste „Nicht erkannt“ und als Angebot, wenn kein Dienst den Song kennt. Nachgeschlagen wird er erst, wenn du auf „Übernehmen“ klickst. " +
+      "Gespeichert wird nur das Nötigste: keine lokalen Dateipfade, Web-Adressen ohne Tracking-Parameter."],
     ["cache", "Song-Speicher & lokale Fingerabdrücke",
       "Merkt sich erkannte Songs samt Genre und kurze Fingerabdrücke (Zahlenwerte, kein Ton). Bekannte Stellen werden dann lokal wiedererkannt – " +
       "das spart Anfragen an Shazam und andere Dienste. Ohne diesen Speicher wird jeder Song jedes Mal online nachgeschlagen."],
@@ -5173,7 +5203,9 @@ const Privacy = {
     const flow = [
       ["Shazam", "Fingerabdruck der Aufnahme, kein hörbares Audio („Als Slowed/Sped-up suchen“ per Knopf: bis zu 3 weitere)", "Nur nach Klick auf „Erkennen“"],
       [raw, "Aufnahme-Ausschnitt (Audio)", "Nur mit deiner Zustimmung, siehe Schalter oben"],
-      ["Deezer, iTunes-Suche, Last.fm, MusicBrainz", "Künstler und Titel (für Cover, Hörprobe, Genre, Mikro-Genre)", "Nach einer Erkennung, beim Sortieren, beim Einlesen von Links und Dateien und wenn du unter „Gelernte Genres“ auf „Neu nachschlagen“ klickst"],
+      ["Deezer, iTunes-Suche, Last.fm, MusicBrainz", "Künstler und Titel (für Cover, Hörprobe, Genre, Mikro-Genre)", "Nach einer Erkennung, beim Sortieren, beim Einlesen von Links und Dateien, wenn du einen nicht erkannten Song vom Player übernimmst und wenn du unter „Gelernte Genres“ auf „Neu nachschlagen“ klickst"],
+      ["Der Dienst, von dem ein Link stammt", "Adresse des Songs, Albums oder der Playlist", "Wenn du einen Link einfügst oder einen nicht erkannten Song vom Player übernimmst"],
+      ["SoundCloud (Genre, das der Künstler angegeben hat)", "Adresse des Songs, notfalls die Kennung des Künstlers. Übernimmst du einen Song, der dort aus einer Liste läuft: Titel und Künstler. Was der Künstler angegeben hat, bleibt im Arbeitsspeicher und geht an keine KI", "Nur mit verbundenem Konto: bei Songs und Links von SoundCloud, wenn kein anderer Dienst das Genre genau kennt"],
       ["Spotify, TIDAL, Deezer, Last.fm, YouTube, SoundCloud", "Abruf deiner Playlists und Likes, bei Spotify und TIDAL auf Wunsch neue Playlists anlegen", "Unter „Meine Musik“ und „Dienste“ und beim automatischen Abgleich (nur verbundene Dienste)"],
       ["Google (YouTube), SoundCloud", "Anmeldung über deine eigene App, das Zugangszeichen bleibt auf diesem Rechner", "Nur wenn du die Anmeldung einrichtest"],
       ["Deezer („Mehr vom Künstler“)", "Kennung des geprüften Songs und seines Künstlers", "Beim Öffnen eines Songs"],
@@ -5284,7 +5316,9 @@ const Storage = {
 
 const MISS_WHY = { unerkannt: "Nicht erkannt", genre: "Genre unbekannt" };
 const Misses = {
-  async render(box) {
+  /* changed: läuft, wenn hier Einträge verschwinden (übernommen oder gelöscht), damit Verlauf und Zahlen daneben stimmen */
+  async render(box, changed) {
+    const again = () => { changed?.(); return this.render(box, changed); };
     const d = await api("/api/misses").catch(() => null);
     if (!d || !document.body.contains(box)) return;
     const items = d.items, sent = items.filter(m => m.sent).length;
@@ -5306,18 +5340,26 @@ const Misses = {
     };
     box.innerHTML = `<div class="tools"><button class="btn btn--primary" id="mSend">${icon("upload")}<span></span></button><button class="btn" id="mExport">${icon("download")}Als Datei speichern</button>
         <button class="btn btn--ghost" id="mMore" aria-haspopup="menu" aria-expanded="false">Mehr${icon("chevron")}</button></div>
-      <div>${items.map(m => `<div class="mis"><input type="checkbox" data-mid="${m.id}" aria-label="${esc(name(m))} auswählen"><div><b>${esc(name(m))}</b><small>${esc([...det(m), ...(m.sent ? ["gesendet"] : [])].join(" · "))}</small></div>
-        <input class="input" data-note="${m.id}" value="${esc(m.note || "")}" placeholder="Notiz, z. B. der richtige Titel" aria-label="Notiz zu ${esc(name(m))}" maxlength="500"></div>`).join("")}</div>
+      <div>${items.map(m => `<div class="mis${m.take ? " mis--take" : ""}"><input type="checkbox" data-mid="${m.id}" aria-label="${esc(name(m))} auswählen"><div><b>${esc(name(m))}</b><small>${esc([...det(m), ...(m.sent ? ["gesendet"] : [])].join(" · "))}</small></div>
+        ${m.take ? `<button class="btn btn--sm" data-take="${m.id}" title="Der Titel stimmt? Dann kommt der Song in den Verlauf, mit Genre und Cover">Übernehmen</button>` : ""}<input class="input" data-note="${m.id}" value="${esc(m.note || "")}" placeholder="Notiz, z. B. der richtige Titel" aria-label="Notiz zu ${esc(name(m))}" maxlength="500"></div>`).join("")}</div>
       <p class="note">${nOf(items.length, "Eintrag", "Einträge")}${sent ? `, davon ${sent} schon gesendet` : ""}. Ohne Auswahl gilt ein Knopf für alle. Weitergegeben werden nur diese Angaben, kein Ton und kein Rechner- oder Gerätename. Von selbst gesendet wird nur, wenn du es unter <a href="#/settings?tab=datenschutz">Datenschutz</a> erlaubt hast.</p>`;
     hydrateIcons(box);
     const ids = () => { const p = $$("[data-mid]:checked", box).map(i => +i.dataset.mid); return p.length ? p : null; };
     const label = () => { const n = ids()?.length; $("#mSend span", box).textContent = `${n || "Alle"} an den Entwickler senden`; };
     label(); $$("[data-mid]", box).forEach(i => i.onchange = label);
     $$("[data-note]", box).forEach(i => i.onchange = () => api(`/api/misses/${i.dataset.note}/note`, { method: "POST", body: { note: i.value } }).then(() => toast("Notiz gespeichert"), e => toast(e.message, "err")));
+    $$("[data-take]", box).forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const { track: t } = await api(`/api/misses/${b.dataset.take}/take`, { method: "POST" });
+        toast(`Im Verlauf: ${t.artists[0]} – ${t.title} · ${t.subgenre || t.genre || "noch ohne Genre"}`);
+        refreshMeta(); again();
+      } catch (e) { b.disabled = false; toast(e.message, "err"); }
+    });
     const fetchSel = async sel => { try { return await api("/api/misses/preview", { method: "POST", body: { ids: sel } }); } catch (e) { toast(e.message, "err"); } };
     const show = async () => { const data = await fetchSel(ids()); if (data) modal({ title: `Das würde gesendet: ${nOf(data.eintraege.length, "Eintrag", "Einträge")}`, body: `<pre class="dbg-pre">${esc(JSON.stringify(data, null, 1))}</pre>`, confirm: "Schließen", cancel: null }); };
     const del = () => { const sel = ids(); modal({ title: sel ? `${nOf(sel.length, "Eintrag", "Einträge")} löschen?` : "Alle Einträge löschen?", text: "Gelöscht wird nur auf diesem PC.", confirm: "Löschen", danger: true,
-      onConfirm: async () => { await api("/api/misses/delete", { method: "POST", body: { ids: sel } }); this.render(box); } }); };
+      onConfirm: async () => { await api("/api/misses/delete", { method: "POST", body: { ids: sel } }); again(); } }); };
     $("#mMore", box).onclick = e => { const n = ids()?.length; CtxMenu.menu(e.currentTarget, [
       { icon: "info", label: "Ansehen, was gesendet würde", run: show },
       ...(d.server?.identity ? [{ icon: "globe", label: "Was liegt beim Entwickler?", hint: `Dort bist du nur als ${d.server.identity} bekannt`, run: () => MyData.show() },
@@ -5342,7 +5384,7 @@ const Misses = {
         confirm: "Ja, senden",
         onConfirm: async () => {
           try { const r = await api("/api/misses/send", { method: "POST", body: { ids: sel } });
-            toast(`Gesendet: ${r.angenommen} neu${r.schon_da ? `, ${r.schon_da} waren schon da` : ""}. Danke!`); this.render(box); }
+            toast(`Gesendet: ${r.angenommen} neu${r.schon_da ? `, ${r.schon_da} waren schon da` : ""}. Danke!`); again(); }
           catch (e) { toast(`Senden fehlgeschlagen: ${e.message}`, "err"); }
         } });
     };
@@ -5779,7 +5821,8 @@ Views.settings = async (main) => {
         ${svc("audd", "AudD", "Zweite Erkennung, falls Shazam nichts findet", ["AUDD_API_TOKEN"])}${svc("acrcloud", "ACRCloud", "Dritte Erkennung", ["ACRCLOUD_HOST", "ACRCLOUD_ACCESS_KEY", "ACRCLOUD_ACCESS_SECRET"])}</div>
       <p class="note">An AudD und ACRCloud geht ein kurzer Tonausschnitt, und nur, wenn du es unter <a href="#/settings?tab=datenschutz&find=${enc("Ton vom PC")}">Datenschutz</a> erlaubst.</p>`,
     genres: () => `<div class="card opts">${svc("lastfm", "Last.fm", "Tags von Hörern, dazu ähnliche Songs. Der Schlüssel ist kostenlos", ["LASTFM_API_KEY"])}
-        ${svc("musicbrainz", "MusicBrainz", "Offene Datenbank, liefert oft das Mikro-Genre")}${svc("apple", "Apple und Shazam", "Das Genre, unter dem der Song dort steht")}${svc("deezer", "Deezer", "Das Genre des Albums und des Künstlers")}</div>
+        ${svc("musicbrainz", "MusicBrainz", "Offene Datenbank, liefert oft das Mikro-Genre")}${svc("apple", "Apple und Shazam", "Das Genre, unter dem der Song dort steht")}${svc("deezer", "Deezer", "Das Genre des Albums und des Künstlers")}
+        <div class="r">${svi("soundcloud", true)}<span>SoundCloud<small>Was der Künstler dort angegeben hat, für Songs, die kein anderer Dienst genau kennt</small></span><span class="val ${st.soundcloud ? "on" : ""}">${st.soundcloud ? "Verbunden" : "Braucht ein verbundenes Konto"}</span><a class="btn" href="#/services">${st.soundcloud ? "Ansehen" : "Verbinden"}</a></div></div>
       <p class="note">Tempo, Tonart und Energie misst die App selbst an der 30 Sekunden langen Hörprobe.</p>`,
     gelernt: () => `<div id="genreBox"></div>`,
     ki: () => `<div id="aiBox"></div>`,
@@ -6621,7 +6664,7 @@ const SETTINGS_INDEX = [
   ["ki", "KI-Anbieter", "ki claude openai gemini codex ollama lm studio llama api-keys schlüssel abstimmung"],
   ["ki", "Beim Sortieren mitprüfen", "ki sortieren prüfen"],
   ["llm", "KI auf diesem PC", "lokales llm llama.cpp modell server gemma grafikkarte"],
-  ["genres", "Genre-Quellen", "genre quellen last.fm musicbrainz deezer apple"],
+  ["genres", "Genre-Quellen", "genre quellen last.fm musicbrainz deezer apple soundcloud"],
   ["gelernt", "Gelernte Genres", "genres lernen tags beobachtung neu einordnen nachschlagen unsicher"],
   ["anzeige", "Anzeige im Kreis", "visualisierung spektrum pegel kreis"],
   ["erkenner", "Shazam", "shazam erkennung"],

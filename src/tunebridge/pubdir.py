@@ -225,8 +225,11 @@ def _fit(payload: dict) -> None:
 
 
 def _pub_track(t: Track) -> dict:
+    from .genres.sources import soundcloud
     d = _tr(t)
     d.pop("subgenre", None)
+    if d.get("genre") and soundcloud.told(t):
+        d.pop("genre")
     if d.get("ids"):
         d["ids"] = {k: v for k, v in d["ids"].items() if k != "isrc"}
         if not d["ids"]:

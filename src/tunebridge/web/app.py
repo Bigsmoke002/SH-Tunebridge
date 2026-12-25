@@ -10,6 +10,7 @@ import re
 import shutil
 import threading
 import time
+import uuid
 from collections import Counter
 from dataclasses import asdict
 from importlib.resources import files
@@ -218,7 +219,9 @@ def ui_state_move(req: dict):
 # ------------------------------------------------------------------ Status
 @app.get("/api/status")
 def status():
+    from ..genres.sources import soundcloud
     return {"host": store.HOST, "engines": available(), "apps": capture.pipewire_ok(), "lastfm": bool(config.opt("LASTFM_API_KEY")),
+            "soundcloud": soundcloud.ready(),
             "llm": __import__("tunebridge.ai", fromlist=["x"]).ready()[0], "data": str(config.DATA), "config": str(config.CONFIG_FILE),
             "stats": store.stats(),
             "taxonomy": {g: [x for x in subs if x != "_"] for g, subs in TAXONOMY.items()},
@@ -266,6 +269,7 @@ async def listen(req: ListenReq):
     engines = None if prefs[f"send_audio_{mode}"] is True else [e for e in available() if e == "shazam"]
     src_kind = ("anwendung" if req.source.startswith(capture.APP_PREFIX) else
                 "standard" if req.source in ("desktop", "mic") else "gerät")
+    _OFFER.clear()
     dbg.event("erkennen", "Start", modus=mode, quelle=req.source, art=src_kind, sekunden=req.seconds,
               dienste=engines or available(), rohaudio=prefs[f"send_audio_{mode}"] is True, erzwungen=req.force)
     rec_start = time.time()
@@ -365,7 +369,8 @@ async def listen(req: ListenReq):
         except Exception as e:
             dbg.error("erkennen", "Nicht-erkannt-Eintrag fehlgeschlagen", e)
         return {"found": False, "silent": False, "level_db": round(level, 1), "errors": res.errors,
-                "notice": notice, "missed": True, "tempo_offer": tempo_offer}
+                "notice": notice, "missed": True, "tempo_offer": tempo_offer,
+                "player": _offer(player, req.source, round(level, 1), hashes)}
     if variant is best:
         dbg.event("erkennen", "Über Tempo-Korrektur gefunden", song=f"{best.artists} – {best.title}", tempo=best.speed,
                   vorher=res.best and f"{res.best.artists} – {res.best.title}")
@@ -387,13 +392,7 @@ async def listen(req: ListenReq):
         except Exception as e:
             dbg.error("lokal", "Fingerabdruck nicht gespeichert", e)
     if not track.genre and cons["misses"]:
-        try:
-            store.miss_add("genre", req.source, round(level, 1), player,
-                           {"artist": track.artist, "title": track.title, "isrc": track.isrc},
-                           {"tags": dict(sorted((track.tags or {}).items(), key=lambda kv: -kv[1])[:25]),
-                            "quelle": extra.get("genre_source")})
-        except Exception as e:
-            dbg.error("erkennen", "Genre-unbekannt-Eintrag fehlgeschlagen", e)
+        _genre_missing(track, extra, req.source, round(level, 1), player)
     pos = best.offset if variant is not best else None
     left = _left(track, pos, rec_start)
     if req.skip_key and req.skip_key == store.track_key(track):
@@ -404,6 +403,72 @@ async def listen(req: ListenReq):
     _discord_song(track, extra)
     return {"found": True, "errors": res.errors, "notice": notice, "left": left, "tempo_offer": tempo_offer and unsure,
             "cached": bool(extra.get("cached")), **_payload(rid)}
+
+
+def _genre_missing(track: Track, extra: dict, source: str, level: float | None, player: dict | None) -> None:
+    try:
+        store.miss_add("genre", source, level, player, {"artist": track.artist, "title": track.title, "isrc": track.isrc},
+                       {"tags": dict(sorted((track.tags or {}).items(), key=lambda kv: -kv[1])[:25]),
+                        "quelle": extra.get("genre_source")})
+    except Exception as e:  # noqa: BLE001
+        dbg.error("erkennen", "Genre-unbekannt-Eintrag fehlgeschlagen", e)
+
+
+# ------------------------------------------------------------------ Kein Dienst kennt den Song, aber der Player
+# Uploads bei SoundCloud und YouTube kennt Shazam oft nicht. Titel und Künstler meldet dann der Browser. Sie bleiben im
+# Arbeitsspeicher (bzw. in der Liste „Nicht erkannt“), bis der Nutzer „Übernehmen“ klickt – vorher schlägt die App nichts nach.
+_OFFER: dict = {}
+
+
+def _offer(player: dict | None, source: str, level: float, hashes: list) -> dict | None:
+    from ..linkimport import from_player
+    if not (song := from_player(player)):
+        return None
+    _OFFER.update(id=uuid.uuid4().hex, ts=time.time(), player=player, source=source, level=level, hashes=hashes)
+    return {"id": _OFFER["id"], "title": song.title, "artist": song.artist}
+
+
+async def _take(player: dict, source: str, level: float | None, ts: float, hashes: list = ()) -> int:
+    """Den Song, den der Player gemeldet hat, nachschlagen und in den Verlauf legen."""
+    from .. import consent, linkimport, songcache
+    from ..recognize import localfp
+    from ..recognize.engines import Recognition
+    if not (t := await asyncio.to_thread(linkimport.player_song, player)):
+        raise HTTPException(400, "Dein Player hat Titel oder Künstler nicht gemeldet")
+    rec = Recognition(engine="player", title=t.title, artists=t.artists, album=t.album, isrc=t.isrc, cover=t.cover,
+                      preview_url=t.preview_url, duration_ms=t.duration_ms, links=songcache.links_of(t))
+    track, extra = await asyncio.to_thread(enrich, rec)
+    track.ids = {**t.ids, **track.ids}
+    extra.update(engines=["player"], agreement=1, alternatives=[])
+    if hashes:
+        try:                                # nächstes Mal erkennt die App diese Stelle selbst, auch ohne Player
+            key = songcache.primary_key(rec)
+            await asyncio.to_thread(localfp.remember, key, None, hashes, None)
+            extra["fp"] = localfp.ref_for(key, None)
+        except Exception as e:  # noqa: BLE001
+            dbg.error("lokal", "Fingerabdruck nicht gespeichert", e)
+    store.miss_solved(player)
+    if not track.genre and consent.get()["local"]["misses"]:
+        _genre_missing(track, extra, source, level, player)
+    dbg.event("erkennen", "Vom Player übernommen", song=f"{track.artist} – {track.title}", genre=track.genre)
+    rid = store.add_recognition(source, "player", 1, track, extra, ts)
+    if time.time() - ts < 300:              # läuft noch
+        _discord_song(track, extra)
+    return rid
+
+
+class TakeReq(BaseModel):
+    id: str
+
+
+@app.post("/api/listen/take")
+async def listen_take(req: TakeReq):
+    """„Übernehmen“ gleich nach „Nichts erkannt“."""
+    if _OFFER.get("id") != req.id:
+        raise HTTPException(409, "Inzwischen wurde neu gehört – bitte noch einmal erkennen")
+    o = {k: v for k, v in _OFFER.items() if k != "id"}
+    _OFFER.clear()                          # ein zweiter Klick legt den Song nicht doppelt ab
+    return {"found": True, "errors": {}, **_payload(await _take(**o))}
 
 
 # Fingerabdrücke unsicherer Treffer: nur im Arbeitsspeicher, bis der Nutzer „Stimmt“ sagt (dann lokal merken)
@@ -2094,7 +2159,18 @@ def storage_clear(req: ClearReq):
 @app.get("/api/misses")
 def misses_list():
     from .. import upload
-    return {"items": store.misses(), "server": {"url": upload.URL, "identity": upload.identity()}}
+    from ..linkimport import from_player
+    return {"items": [{**m, "take": m["kind"] == "unerkannt" and bool(from_player(m["player"]))} for m in store.misses()],
+            "server": {"url": upload.URL, "identity": upload.identity()}}
+
+
+@app.post("/api/misses/{mid}/take")
+async def misses_take(mid: int):
+    """„Übernehmen“ in der Liste „Nicht erkannt“: Der Song kommt an die Stelle im Verlauf, an der er lief."""
+    m = next((m for m in store.misses(1000) if m["id"] == mid and m["kind"] == "unerkannt"), None)
+    if not m:
+        raise HTTPException(404, "Den Eintrag gibt es nicht mehr")
+    return _payload(await _take(m["player"], m["source"], m["level_db"], m["ts"]))
 
 
 class MissNote(BaseModel):
@@ -2486,7 +2562,8 @@ async def ai_analyze_track(req: AnalyzeReq):
             raise HTTPException(404)
         tr, extra = got
         t = {"artist": tr.artist, "title": tr.title, "album": tr.album, "tags": list(tr.tags or {}),
-             "genre": tr.genre, "subgenre": tr.subgenre, "bpm": extra.get("bpm"), "year": extra.get("year")}
+             "genre": tr.genre, "subgenre": tr.subgenre, "source": extra.get("genre_source"), "bpm": extra.get("bpm"),
+             "year": extra.get("year")}
     elif req.track and req.track.get("title"):
         t = {k: req.track.get(k) for k in ("artist", "title", "album", "tags", "genre", "subgenre", "bpm", "year")}
     else:

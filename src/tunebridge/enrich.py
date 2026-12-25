@@ -11,7 +11,8 @@ import httpx
 from . import config
 from . import debuglog as dbg
 from .ratelimit import LimitReached, httpx_hooks
-from .genres import classify
+from .genres import Classification, classify
+from .genres.classify import as_hint, service_main
 from .genres.taxonomy import TAXONOMY
 from .models import Track
 from .matching import name_key, normalize_ascii
@@ -225,7 +226,7 @@ def title_tags(track: Track, hint: str | None = None) -> dict[str, float]:
     Was der Titel ausdrücklich nennt, entscheidet in classify() allein; der Rest ist ein starkes Tag unter anderen.
     Nur Begriffe, die direkt auf eins unserer Genres zeigen; „Tekk“ in Titel/Künstlername zählt, solange
     das Dienst-Genre nicht klar woandershin zeigt (Vybz Kartel – „Tekk“ ist Dancehall)."""
-    from .genres.classify import _family, _lookup, service_main
+    from .genres.classify import _family, _lookup
     from .genres.titles import title_genres
     out: dict[str, float] = {}
     title = track.title or ""
@@ -261,7 +262,7 @@ def enrich(rec: Recognition, fresh: bool = False) -> tuple[Track, dict]:
     if use_cache and not fresh and (hit := songcache.lookup(rec)):
         # Beim Sortieren (geduldiger Modus) Einträge ohne Genre neu nachschlagen – sie können aus einer
         # Limit-Pause stammen (früher wurden solche unvollständigen Ergebnisse mitgespeichert)
-        if hit[0].genre or not ratelimit.is_patient():
+        if (hit[0].genre or not ratelimit.is_patient()) and not _ask_artist(rec, *hit):
             hit[1]["ai"] = aidetect.check(*hit)
             _known(*hit)
             return hit
@@ -297,6 +298,36 @@ def _known(track: Track, extra: dict) -> None:
                       genre=f"{track.genre}/{track.subgenre}", vorher=extra.get("genre_before"))
     except Exception as e:  # noqa: BLE001
         dbg.error("genre", "Genre-Datenbank nicht nutzbar", e)
+
+
+def _ask_artist(rec: Recognition, track: Track, extra: dict) -> bool:
+    """Gespeichert ist kein sicheres Genre, aber jetzt lässt sich bei SoundCloud nachsehen, was der Künstler angegeben hat –
+    weil der Song diesmal von dort kommt oder das Konto erst danach verbunden wurde."""
+    from .genres.learn import GUESSED
+    from .genres.sources import soundcloud
+    unsure = not track.genre or (extra.get("confidence") or 0) <= 0.2 or extra.get("genre_source") in GUESSED
+    return bool(unsure and rec.links.get("soundcloud") and not extra.get("soundcloud") and soundcloud.ready())
+
+
+def _from_artist(rec: Recognition, steps: list[str]) -> tuple[list[str], str | None] | None:
+    """Was der Künstler bei SoundCloud als Genre angegeben hat (sources/soundcloud.genres). None = dort nicht gefragt.
+    Lässt sich gerade nicht fragen (abgemeldet, Pause), gilt weiter, wie die App seine Angabe schon einmal eingeordnet hat."""
+    from . import consent, songcache, store
+    from .genres.sources import soundcloud
+    known, x, _ = (store.song_get(songcache.keys(rec), used=False) if consent.local("cache") else None) or ({}, {}, 0)
+    if not (url := rec.links.get("soundcloud") or (x.get("links") or {}).get("soundcloud")):
+        return None
+    rec.links = {**rec.links, "soundcloud": url}
+    got = None
+    try:
+        got = soundcloud.genres(url)
+    except (httpx.HTTPError, LimitReached, ValueError) as e:
+        steps.append(f"SoundCloud: {e}")
+    if got is None and x.get("genre_source") == "soundcloud" and (subs := TAXONOMY.get(known.get("genre"))):
+        got = [normalize_ascii((subs.get(known.get("subgenre")) or subs["_"])[0])], None
+    if got:
+        steps.append(f"SoundCloud: {', '.join(got[0]) or 'keine Angabe zum Song'}" + (f", sonst {got[1]}" if got[1] else ""))
+    return got
 
 
 def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
@@ -374,25 +405,38 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
             steps.append(f"Dienst-Genre {service[0]} widerspricht Deezer {dzg} -> nur schwach gewertet")
     for g in service:
         tags.setdefault(g.lower(), weight)
+    # Weiß es weder Last.fm noch ein Dienst genau, dann am ehesten der Künstler selbst. Seine Angabe kommt nicht zu den Tags:
+    # Die speichert die App, und die KI bekommt sie – beides erlaubt SoundCloud nicht.
+    artist = _from_artist(rec, steps) if not track_tags and service_main(hint) not in TAXONOMY else None
+    given, usual = artist or ([], None)
+    told = hint
+    if given:
+        hint = as_hint(service_main(given[0]))
+    elif usual and not hint:
+        hint = as_hint(usual)
+
+    def judge() -> Classification:
+        return classify(tags, hint, track.title, given)
     for k, v in title_tags(track, hint).items():
         tags[k] = max(tags.get(k, 0), v)
         steps.append(f"Titel/Künstler nennt das Genre: „{k}“")
-    c = classify(tags, hint, track.title)
-    if c.titled:
-        steps.append("Der Titel nennt das Genre selbst – es zählen nur Tags, die dazu passen")
+    c = judge()
+    if c.titled or given:
+        steps.append(f"Der {'Titel' if c.titled else 'Künstler'} nennt das Genre selbst – es zählen nur Tags, die dazu passen")
+    settled = bool(given and c.subgenre)        # auch die Unterart: Dann braucht es keine weiteren Quellen
     steps.append(f"Tags -> {c.genre}/{c.subgenre}/{c.niche} ({c.confidence})")
     source = "tags"
     # Song-Tags passen auf kein Genre (z. B. nur „germany“, „instrumental“), fehlen ganz oder sind uneindeutig
     # -> Künstler-Tags dazunehmen (halbes Gewicht)
     weak = not c.genre or c.confidence <= 0.2 or track_tags == 0 or c.confidence < 0.5 \
         or c.genre not in TAXONOMY or (c.scores.get(c.genre, 0) < 15)
-    if lf and weak:
+    if lf and weak and not settled:
         try:
             # Namensvettern: unter „Kanine“ führt Last.fm einen DnB-Produzenten UND eine Deathcore-Band.
             # Gibt es ein Song-Genre der Dienste (Shazam/Apple, ggf. von Deezer bestätigt), zählen nur
             # Künstler-Tags aus derselben Familie (Kanine – Deeper: Apple/Deezer „Dance“ -> kein Metal).
             # Zusätzlich: Genres des über den Song geprüften Künstlers bei Deezer (Künstler + Titel stimmen).
-            from .genres.classify import _family, service_main, without_namesake
+            from .genres.classify import _family, without_namesake
 
             def fam_of(g: str | None) -> set[str]:
                 return set(_family(g) or ()) or ({m} if (m := service_main(g)) else set())
@@ -430,20 +474,20 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
             if dropped:
                 steps.append(f"Künstler-Tags verworfen (Namensvetter? passen nicht zu {', '.join(dict.fromkeys(x for x in [hint, *art_g[:2]] if x))}): "
                              f"{', '.join(dropped[:8])}")
-            c = classify(tags, hint, track.title)
+            c = judge()
             steps.append(f"+ Künstler-Tags -> {c.genre}/{c.subgenre} ({c.confidence})")
         except (httpx.HTTPError, LimitReached) as e:
             steps.append(f"Künstler-Tags: {e}")
     # Mikro-Genre fehlt oder ist unsicher -> MusicBrainz (offen, CC0) dazunehmen. Im Test mit 177 Songs aus
     # 60 Mikro-Genres brachte das die meisten Treffer (scripts/genre_bench/micro_*.py).
-    if not c.subgenre or c.confidence < 0.6 or not track_tags:
+    if not settled and (not c.subgenre or c.confidence < 0.6 or not track_tags):
         try:
             mb_in = Track(title=track.title, artists=names or track.artists, isrc=track.isrc, genre=hint)
             mb = mb_tags(mb_in)
             if mb:
                 for k, v in mb.items():
                     tags[k] = tags.get(k, 0) + v
-                c = classify(tags, hint, track.title)
+                c = judge()
                 steps.append(f"+ MusicBrainz ({len(mb)} Tags) -> {c.genre}/{c.subgenre} ({c.confidence})")
 
         except (httpx.HTTPError, LimitReached, ValueError) as e:
@@ -452,12 +496,18 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
         dzg = dzg if dzg is not None else deezer_genres(dz)
         for g in dzg:
             tags.setdefault(g.lower(), 25.0)
-        c = classify(tags, hint, track.title)
+        c = judge()
         steps.append(f"+ Deezer-Genres {dzg or '(keine)'} -> {c.genre} ({c.confidence})")
     track.tags = tags
     track.genre, track.subgenre, track.niche = c.genre, c.subgenre, c.niche
     if track.niche and name_key(track.niche) in {name_key(a) for a in track.artists}:
         track.niche = None          # Künstlername als Tag ist kein Genre („Daft Punk“)
+    if given and not c.titled:
+        source = "soundcloud"
+    elif usual and (not track.genre or (c.confidence <= 0.2 and usual in TAXONOMY)):
+        track.genre, track.subgenre, source = usual, None, "soundcloud_artist"
+        c.confidence = 0.3 if usual in TAXONOMY else 0.2
+        steps.append(f"Übrige Songs des Künstlers bei SoundCloud -> {usual}")
     if (not track.genre or c.confidence <= 0.2) and (g := bpm_guess(dz.get("bpm"), list(rec.genres) + list(tags))):
         track.genre, track.subgenre, source = g, None, "bpm"
         c.confidence = 0.3
@@ -471,15 +521,16 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
         track.genre, track.subgenre, source = g, None, "llm_genre"
         c.confidence = 0.3
         steps.append(f"LLM -> {g}")
-    if ask_ai and track.genre and not track.subgenre and track.genre in TAXONOMY and (sub := llm_subgenre(track, track.genre)):
+    said = source.startswith("soundcloud")      # vom Künstler: Damit darf die App keine KI füttern
+    if ask_ai and not said and track.genre and not track.subgenre and track.genre in TAXONOMY and (sub := llm_subgenre(track, track.genre)):
         track.subgenre, source = sub, ("llm" if source == "tags" else source)
 
     # unbekannte Tags merken -> daraus lernt die App neue Genres (nur lokal)
     try:
         from .genres import learn
-        by_tags = classify(tags, hint)      # ohne Titel: Bei „(DnB Mix)“ gehören die unbekannten Tags zum Original
+        by_tags = classify(tags, told)      # ohne Titel: Bei „(DnB Mix)“ gehören die unbekannten Tags zum Original
         learn.observe(learn.song_key((track.artists or [""])[0], track.title), tags,
-                      by_tags.genre if c.titled else track.genre, by_tags.unmatched)
+                      by_tags.genre if c.titled or said else track.genre, by_tags.unmatched)
     except Exception as e:
         dbg.error("genre-lernen", "Tags konnten nicht gemerkt werden", e)
 
@@ -501,7 +552,7 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
         "links": {**rec.links, **({"deezer": dz["link"]} if dz.get("link") else {})},
         "confidence": c.confidence, "genre_source": source, "genre_hint": hint,
         "label": rec.label, "year": rec.year,
-        "version": version, "speed": rec.speed, "namesake": namesake,
+        "version": version, "speed": rec.speed, "namesake": namesake, **({"soundcloud": True} if artist else {}),
     }
     track.cover, track.preview_url = extra["cover"], extra["preview_url"]
     return track, extra

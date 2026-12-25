@@ -40,10 +40,16 @@ def _complete(track: dict, extra: dict) -> bool:
     return bool(track.get("genre") and (extra.get("cover") or extra.get("preview_url")))
 
 
+def links_of(t: Track) -> dict[str, str]:
+    """Was die App an direkten Adressen eines Songs kennt und enrich weiterhilft: Bei SoundCloud steht das Genre des Künstlers."""
+    from .genres.sources.soundcloud import address
+    return {"soundcloud": url} if (url := address(t)) else {}
+
+
 def as_recognition(t: Track, extra: dict) -> Recognition:
     """Gespeicherter Song in der Form, mit der enrich neu nachschlägt."""
     return Recognition(engine="speicher", title=t.title, artists=t.artists, album=t.album, isrc=t.isrc,
-                       cover=extra.get("cover"), preview_url=extra.get("preview_url"), links=extra.get("links") or {},
+                       cover=extra.get("cover"), preview_url=extra.get("preview_url"), links={**(extra.get("links") or {}), **links_of(t)},
                        label=extra.get("label"), year=extra.get("year"), duration_ms=t.duration_ms, speed=extra.get("speed"))
 
 

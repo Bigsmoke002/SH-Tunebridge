@@ -30,7 +30,7 @@ TAXONOMY: dict[str, dict[str, list[str]]] = {
     "Dubstep": {
         "_": ["dubstep"],
         "Riddim": ["riddim", "riddim dubstep", "briddim", "future riddim"],
-        "Brostep / Tearout": ["brostep", "tearout", "tear out", "heavy dubstep", "deathstep", "colour bass", "color bass"],
+        "Brostep / Tearout": ["brostep", "tearout", "tear out", "tearout dubstep", "heavy dubstep", "deathstep", "colour bass", "color bass"],
         "Melodic Dubstep": ["melodic dubstep", "melodic bass", "chillstep", "emotional dubstep"],
         "Deep / UK Dubstep": ["deep dubstep", "uk dubstep", "140", "dungeon", "dub", "post-dubstep"],
     },
@@ -255,6 +255,7 @@ IGNORED_TAGS = {
     "instrumental", "russian", "russia", "usa", "uk", "german", "japanese", "electro",
     "urban", "urban contemporary",        # ein Radioformat
     "ultra",                              # „(Ultra Slowed)“, ein Festival, ein Label
+    "bootleg", "mashup",                  # die Art der Veröffentlichung; der Katalog führt beides als Klangcollage
 }
 
 # Genre-Namen im Songtitel (genres/titles.py): „(DnB Mix)“ oder „[Hardtekk]“ gilt mehr als alle Tags. Einige Namen meinen dort

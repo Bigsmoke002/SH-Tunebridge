@@ -4,7 +4,8 @@ Quellen für Tags (siehe genres/sources/): Last.fm (sehr gut für Subgenres
 wie "liquid funk", "neurofunk"), dazu grobe Genres der Erkennungsdienste.
 
 Ablauf
-  0. nennt der Songtitel das Genre selbst („(DnB Mix)“), zählen nur Tags, die dazu passen (genres/titles.py)
+  0. nennt der Songtitel das Genre selbst („(DnB Mix)“), zählen nur Tags, die dazu passen (genres/titles.py) – ebenso, wenn
+     der Künstler es beim Hochladen angegeben hat (genres/sources/soundcloud.py)
   1. exakte Tag-Treffer im Genre-Baum (volles Gewicht)
   2. Tags, die auf ein bekanntes Genre *enden* („emo breakcore“, „russian phonk“) – 60 % Gewicht
   3. Nischen-Genres bekommen einen Bonus (siehe taxonomy.PRIORITY)
@@ -18,6 +19,7 @@ Ablauf
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -210,12 +212,10 @@ def without_namesake(tags: dict[str, float], hint: str | None) -> dict[str, floa
     return {t: w for t, w in tags.items() if w >= SONG_LEVEL or keep(t)}
 
 
-def _as_titled(tags: dict[str, float], hint: str | None, title: str) -> dict[str, float] | None:
-    """Die Tags, die zu dem Genre passen, das der Titel selbst nennt – None, wenn er keins nennt. Sie ergänzen noch das
-    Untergenre und entscheiden bei „(Phonk/Wave)“, welches von beiden. Alle anderen gehören meist zum Original des Remix."""
-    from .titles import title_genres
-
-    names = title_genres(title)
+def _as_named(tags: dict[str, float], hint: str | None, names) -> dict[str, float] | None:
+    """Die Tags, die zu dem Genre passen, das der Titel oder der Künstler selbst nennt – None, wenn keins genannt ist. Sie
+    ergänzen noch das Untergenre und entscheiden bei „(Phonk/Wave)“, welches von beiden. Alle anderen gehören meist zum Original
+    des Remix oder zu jemandem gleichen Namens."""
     if not names:
         return None
     hits = {t: hit for t in tags if (hit := _lookup(normalize(t))[0])}
@@ -229,14 +229,18 @@ def _as_titled(tags: dict[str, float], hint: str | None, title: str) -> dict[str
     return {t: tags[t] for t, hit in hits.items() if fits(hit)} | {n: max(tags.get(n, 0), SONG_LEVEL) for n in said}
 
 
-def classify(tags: dict[str, float], hint: str | None = None, title: str | None = None) -> Classification:
+def classify(tags: dict[str, float], hint: str | None = None, title: str | None = None, given: Iterable[str] = ()) -> Classification:
     """tags: {"liquid funk": 100, "drum and bass": 80, ...} (Last.fm-Gewichte 0..100).
     hint: grobes Genre des Erkennungsdienstes für genau diesen Song („Electronic“, „Hip-Hop/Rap“).
-    title: Songtitel. Nennt er das Genre selbst („(DnB Mix)“, „[Hardtekk]“), gewinnt es immer."""
-    if title and (fitting := _as_titled(tags, hint, title)):
-        c = _classify(fitting, hint)
-        c.titled, c.unmatched = True, _classify(tags, hint).unmatched
-        return c
+    title: Songtitel. Nennt er das Genre selbst („(DnB Mix)“, „[Hardtekk]“), gewinnt es immer.
+    given: Genre-Namen, die der Künstler dem Song beim Hochladen gegeben hat. Sie gelten genauso, nach dem Titel."""
+    from .titles import title_genres
+
+    for titled, names in ((True, title_genres(title) if title else ()), (False, given)):
+        if fitting := _as_named(tags, hint, names):
+            c = _classify(fitting, hint)
+            c.titled, c.unmatched = titled, _classify(tags, hint).unmatched
+            return c
     own = without_namesake(tags, hint)
     c = _classify(own, hint)
     if not c.genre and own is not tags:
@@ -349,6 +353,11 @@ def service_main(hint: str | None) -> str | None:
         hit, _ = _lookup(key)
         main = hit[0] if hit else None
     return main
+
+
+def as_hint(genre: str) -> str:
+    """Hauptgenre so, wie ein Dienst es nennt („UK Garage / Bass“ -> „uk garage“) – das Gegenstück zu service_main()."""
+    return normalize(TAXONOMY[genre]["_"][0]) if genre in TAXONOMY else genre
 
 
 def _family(hint: str | None) -> set[str] | None:

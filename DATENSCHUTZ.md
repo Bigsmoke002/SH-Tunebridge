@@ -1,6 +1,6 @@
 # Datenschutz bei SH-Tunebridge
 
-*Stand: 24. Dezember 2026*
+*Stand: 25. Dezember 2026*
 
 SH-Tunebridge ist eine Desktop-App, die **auf deinem Rechner** läuft. Kein Konto, kein Tracking, keine
 Werbung. Grundsatz: **nur anonym bzw. pseudonym und nur das Nötigste.** Der Entwickler erhält nur dann
@@ -24,7 +24,8 @@ lässt sich jederzeit unter **Einstellungen → Datenschutz → Einwilligungen**
 **Lokal speichern** (verlässt den Rechner nicht, standardmäßig an):
 - *Liste „Nicht erkannt / Genre unbekannt“* – siehe unten.
 - *Player-Infos (MPRIS)* – Titel, Künstler, Album, Länge des gerade laufenden Titels; ohne lokale
-  Dateipfade, Web-Adressen ohne Tracking-Parameter.
+  Dateipfade, Web-Adressen ohne Tracking-Parameter. Erkennt kein Dienst den Song, bietet die App damit an, ihn zu
+  übernehmen. Erst wenn du auf „Übernehmen“ klickst, fragt sie den Dienst, von dem er läuft, und schlägt ihn nach.
 - *Song-Speicher & lokale Fingerabdrücke* – siehe „Weniger Anfragen“.
 
 **An den Entwickler senden** (standardmäßig aus; erst nach Bestätigung der Datenschutzerklärung und der
@@ -35,7 +36,8 @@ Ziel-Domain `shtunebridge.bs002.de` wählbar):
 - *Fehlerberichte* – Datum, Bereich, Fehlermeldung, Fehlertyp, Programmstelle (Datei:Zeile), App-Version.
   Benutzername, Rechnername, Home-Pfad und Schlüssel werden vorher geschwärzt.
 - *Erkannte Songs (Genre-Analyse)* – Datum, Künstler, Titel, ISRC, ermitteltes Genre/Subgenre/Nische,
-  Sicherheit, Genre-Quelle, genutzter Dienst, Tempo-Faktor.
+  Sicherheit, Genre-Quelle, genutzter Dienst, Tempo-Faktor. Nicht dabei sind Songs, deren Titel nur dein Player
+  gemeldet hat, und Songs, deren Genre von SoundCloud stammt.
 - *Zur Gemeinschafts-Genre-Datenbank beitragen* – je Song, den du selbst eingeordnet hast: Datum, Künstler,
   Titel, ISRC, Genre, Subgenre, Herkunft (Playlist-Name / App / KI / von dir geändert). Siehe „Genre-Datenbank“.
 - *Genres meiner Bibliothek beitragen* – je Song, den die App schon kennt: Datum, Künstler, Titel, ISRC, Genre,
@@ -84,7 +86,7 @@ temporäre Datei vor und wird danach sofort gelöscht. Stille wird gar nicht ers
 |---|---|---|
 | Shazam (Apple) | Fingerabdruck der Aufnahme – **kein hörbares Audio** | nur nach Klick auf „Erkennen“ (im Dauer-Modus bis zum nächsten Klick). Nur wenn du nach „Nichts erkannt“ oder einem unsicheren Treffer auf „Als Slowed/Sped-up suchen“ klickst: bis zu 3 weitere Fingerabdrücke der lokal im Tempo umgerechneten Aufnahme (nie automatisch) |
 | AudD, ACRCloud | Aufnahme-Ausschnitt (Audio) | **nur mit deiner Zustimmung**, getrennt für Desktop und Mikrofon |
-| Deezer, iTunes-Suche, Last.fm, MusicBrainz | Künstler und Titel (ggf. ISRC); zur Genre-Prüfung die Kennung des schon gefundenen Künstlers | nach einer Erkennung, beim Link-Einfügen, Sortieren und automatischen Abgleich (Cover, Hörprobe, Genre, Mikro-Genre); außerdem wenn du unter *Einstellungen › Gelernte Genres* auf „Neu nachschlagen“ klickst – dann für gespeicherte Songs, deren Genre die App nicht sicher weiß. Einträge, die keiner der Dienste kennt (z. B. Videos ohne Musik), werden dabei nicht noch einmal verschickt |
+| Deezer, iTunes-Suche, Last.fm, MusicBrainz | Künstler und Titel (ggf. ISRC); zur Genre-Prüfung die Kennung des schon gefundenen Künstlers | nach einer Erkennung, beim Link-Einfügen, Sortieren und automatischen Abgleich (Cover, Hörprobe, Genre, Mikro-Genre); wenn du einen nicht erkannten Song mit „Übernehmen“ vom Player übernimmst; außerdem wenn du unter *Einstellungen › Gelernte Genres* auf „Neu nachschlagen“ klickst – dann für gespeicherte Songs, deren Genre die App nicht sicher weiß. Einträge, die keiner der Dienste kennt (z. B. Videos ohne Musik), werden dabei nicht noch einmal verschickt |
 | Deezer („Mehr vom Künstler“) | Kennung des Songs bzw. Künstlers | beim Öffnen eines Songs |
 | YouTube (Google LLC, USA) / Spotify AB („Ersatz-Hörprobe“, Standard: aus) | Beim Laden des eingebetteten offiziellen Players: IP-Adresse, Geräte-/Browserdaten, ggf. Cookies des Anbieters. Zum Finden des Videos: Titel und Künstler an die offizielle YouTube-Suche (mit deinem eigenen YouTube-Schlüssel bzw. deiner YouTube-Verbindung) bzw. an die Spotify-Suche deiner verbundenen Spotify-App | nur wenn du es je Anbieter erlaubt hast (Einstellungen › Datenschutz) **und** Deezer/Apple keine Hörprobe haben; gefundene Kennungen höchstens 30 Tage lokal gemerkt, beim Widerruf gelöscht. Es gelten die [YouTube-Nutzungsbedingungen](https://www.youtube.com/t/terms), die [Datenschutzerklärung von Google](https://policies.google.com/privacy) bzw. die [Datenschutzhinweise von Spotify](https://www.spotify.com/de/legal/privacy-policy/) |
 | Deezer, Apple (iTunes-Suche, Charts-Feed), MusicBrainz („Entdecken“) | dein Suchbegriff bzw. die Kennung des angetippten Künstlers, Albums oder Genres; zum Zuordnen auf der Künstlerseite der Künstlername | nur während du unter „Entdecken“ suchst oder etwas öffnest, jede Quelle einzeln abschaltbar; Ergebnis höchstens 1 Stunde im Arbeitsspeicher, Suchbegriffe werden nicht gespeichert |
@@ -94,6 +96,8 @@ temporäre Datei vor und wird danach sofort gelöscht. Stille wird gar nicht ers
 | YouTube, Spotify, Apple, TIDAL, SoundCloud, Deezer (offizielle Player) | IP-Adresse, Geräte-/Browserdaten, ggf. Cookies des Anbieters | **erst nach deinem Klick** auf „Player laden“ (siehe unten) |
 | Webseiten, die du über „Öffnen“ oder „Kaufen“ aufrufst | IP-Adresse (dein Standard-Browser) | erst beim Klick |
 | Spotify, TIDAL, Deezer, Last.fm, YouTube, SoundCloud | Abruf deiner Playlists und Lieblingssongs; bei Spotify, TIDAL, YouTube und SoundCloud auf Wunsch Playlists anlegen/ergänzen und Songs liken | unter „Dienste“ und beim automatischen Abgleich – nur mit deinem verbundenen Konto bzw. deinem öffentlichen Profil |
+| Der Dienst, von dem ein Link stammt (Spotify, TIDAL, Deezer, Apple, YouTube, SoundCloud) | Adresse des Songs, Albums oder der Playlist | wenn du einen Link einfügst oder einen nicht erkannten Song mit „Übernehmen“ vom Player übernimmst (siehe „Links einfügen“) |
+| SoundCloud („Genre laut SoundCloud“) | Adresse des Songs; hat der Künstler dort kein Genre angegeben, seine Kennung (für das Genre seiner übrigen Songs). Übernimmst du einen Song, der gerade aus einer SoundCloud-Liste läuft, auch Titel und Künstler zum Suchen | nur mit verbundenem SoundCloud-Konto und nur bei Songs, die von dort stammen: beim Einlesen von SoundCloud-Links und wenn kein anderer Dienst das Genre genau kennt (siehe „YouTube- und SoundCloud-Login“) |
 | Google (YouTube), SoundCloud, Last.fm | Anmeldung über deine **eigene** App (Client-ID/-Secret bzw. API key/Shared secret); Login-Token bzw. Sitzungsschlüssel und dein Last.fm-Benutzername | nur wenn du den Login einrichtest – direkt zwischen deinem Rechner und dem Dienst, kein Server dazwischen |
 | Deezer, Apple; bei verbundenen Diensten auch deren Bild-Server | deine IP-Adresse | beim Anzeigen von Covern und Abspielen von Hörproben (direkt vom Anbieter) |
 | TIDAL, Spotify, YouTube, SoundCloud (Übertragen) | Titel und Künstler der zu übertragenden Songs (zum Suchen), Name der neuen Playlist | nur wenn du den Dienst verbindest und selbst „Übertragen“ startest |
@@ -166,7 +170,8 @@ Erkennung und Genres › KI-Anbieter einen Cloud-Anbieter, brauchst du einen **e
 Gesendet werden dann nur Künstler, Titel, Album, Tags und Genre-Ergebnisse, bei einer Playlist-Analyse und bei
 „Beim Sortieren mitprüfen“ (nur wenn du es einschaltest) die Songliste mit diesen Angaben.
 Kein Ton, keine Konten. Empfänger ist der jeweilige Anbieter (Anthropic, OpenAI, Google); es gelten deren
-Bedingungen und Datenschutzbestimmungen, die Kosten rechnet der Anbieter direkt mit dir ab. Bei kostenlosen
+Bedingungen und Datenschutzbestimmungen, die Kosten rechnet der Anbieter direkt mit dir ab. Ein Genre, das der
+Künstler bei SoundCloud angegeben hat, geht an keine KI, auch nicht an die lokale. Bei kostenlosen
 Gemini-Keys kann Google Eingaben zur Verbesserung seiner Dienste nutzen (laut Google nicht im EWR, UK und der
 Schweiz). Automatische Anfragen nach jeder Erkennung sind bei Cloud-Anbietern standardmäßig aus. Schaltest du sie ein,
 fragt die App die KI auch bei „Neu nachschlagen“ (*Gelernte Genres*) nach Songs, zu denen die Dienste nichts Genaues wissen.
@@ -183,7 +188,11 @@ SH-Tunebridge über offizielle Schnittstellen bzw. öffentlich abrufbare Vorscha
 Album, Dauer und ISRC: Deezer (öffentliche API), Spotify (eigene Spotify-App; ohne Login oder bei redaktionellen/fremden
 Playlists die öffentliche Embed-Seite `open.spotify.com/embed`, bis 100 Songs), TIDAL (deine Verbindung),
 Apple Music (iTunes-Lookup bzw. öffentliche Playlist-Webseite, bis 100 Songs), YouTube (oEmbed, eigener API-Key bzw.
-öffentliche Playlist-Webseite mit nicht-personalisiertem Einwilligungs-Cookie, bis 100 Songs), SoundCloud (oEmbed).
+öffentliche Playlist-Webseite mit nicht-personalisiertem Einwilligungs-Cookie, bis 100 Songs), SoundCloud (offizielle
+API mit deinem verbundenen Konto; ohne Konto oEmbed, nur einzelne Songs). Geteilte SoundCloud-Links enthalten eine Kennung
+dessen, der sie geteilt hat. Bei Kurzlinks (`on.soundcloud.com`) fragt die App nur, wohin sie führen; die Kennung
+entfernt sie, bevor sie den Song nachschlägt, und speichert sie nicht.
+Genauso liest die App die Adresse, die dein Player meldet, wenn du einen nicht erkannten Song mit „Übernehmen“ übernimmst.
 Dabei sieht der jeweilige Dienst deine IP-Adresse. Es werden weder fremde App-Tokens extrahiert noch Musik
 heruntergeladen.
 Hörproben sind die offiziellen 30-Sekunden-Ausschnitte von Deezer bzw. Apple. Der Player spielt sie **direkt
@@ -543,6 +552,12 @@ zu YouTube **überträgst**, fragt SH-Tunebridge auf deinen Klick („Schreibrec
 dort ebenfalls privat. Zum Suchen der Songs gehen Titel und Künstler an den jeweiligen Dienst. „Trennen“ löscht das Token sofort. Für die
 Verarbeitung durch Google bzw. SoundCloud gelten deren Datenschutzbestimmungen.
 
+**Genre laut SoundCloud:** Viele Songs gibt es nur dort. Weiß kein anderer Dienst das Genre genau, liest die App über die
+offizielle API, was der Künstler beim Hochladen als Genre und Schlagwörter angegeben hat. Fehlt das, schaut sie auf seine
+übrigen Songs und nimmt deren Genre als Schätzung. Diese Angaben liegen nur im Arbeitsspeicher, bis du die App schließt.
+Gespeichert wird das Ergebnis, zum Beispiel „Dubstep › Riddim“. Weder die Angaben noch das Genre daraus gehen an eine KI
+oder an den Entwickler, auch nicht mit einer Playlist, die du im Verzeichnis veröffentlichst.
+
 ## Automatischer Abgleich („Neu für dich“)
 
 Ist er eingeschaltet (Standard: an, alle 6 Stunden – wirkt aber nur, wenn du Dienste verbunden oder Profile
@@ -609,7 +624,8 @@ bei jedem Song legst du mit **„Genre festlegen“** ein Genre selbst fest.
 ## Liste „Nicht erkannt“ und Senden an den Entwickler
 
 Findet die App keinen Treffer oder kein Genre, legt sie (wenn erlaubt) einen Eintrag an: Datum, Pegel,
-Fehlermeldungen der Dienste, unsichere Treffer – und, falls erlaubt, was laut Player gerade lief. Das bleibt
+Fehlermeldungen der Dienste, unsichere Treffer – und, falls erlaubt, was laut Player gerade lief. Stimmt dessen Titel,
+kannst du den Song mit „Übernehmen“ in den Verlauf legen; der Eintrag verschwindet dann aus der Liste. Das bleibt
 auf deinem Rechner, bis du das Senden erlaubst oder unter Erkennen › Verlauf › „Nicht erkannt“ selbst auf
 „An den Entwickler senden“ klickst (mit Vorschau, was genau gesendet wird).
 

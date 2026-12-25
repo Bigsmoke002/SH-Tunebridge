@@ -487,15 +487,23 @@ def _json(text: str) -> dict:
         raise AIError("Die KI hat keine auswertbare Antwort geliefert") from e
 
 
+def _sorted_as(t: dict) -> str:
+    """Bisherige Einordnung für die KI – außer sie beruht auf dem, was der Künstler bei SoundCloud angegeben hat: Das darf laut
+    SoundCloud an keine KI."""
+    if (t.get("source") or "").startswith("soundcloud"):
+        return "? / ?"
+    return f"{t.get('genre') or '?'} / {t.get('subgenre') or '?'}"
+
+
 def analyze_track(t: dict) -> dict:
-    """t: {artist, title, album?, tags?, genre?, subgenre?, bpm?, year?}"""
+    """t: {artist, title, album?, tags?, genre?, subgenre?, source?, bpm?, year?}"""
     from .genres import TAXONOMY
     prompt = (
         "You are an expert music curator. Analyse this song using only what you actually know.\n"
         f"Song: {t.get('artist')} - {t.get('title')}\n"
         f"Album: {t.get('album') or '-'} · Year: {t.get('year') or '-'} · BPM: {t.get('bpm') or '-'}\n"
         f"Community tags: {', '.join(list(t.get('tags') or [])[:20]) or '-'}\n"
-        f"Current classification: {t.get('genre') or '-'} / {t.get('subgenre') or '-'}\n"
+        f"Current classification: {_sorted_as(t)}\n"
         f"Main genre options: {', '.join(TAXONOMY)}\n\n"
         "Answer in German. If you do not know the song or artist, set known=false and do not invent facts.\n"
         'Reply only with JSON: {"known": true|false, "genre": "<one main genre option or null>", '
@@ -540,8 +548,7 @@ def analyze_playlist(name: str, tracks: list[dict]) -> dict:
     from collections import Counter
     tracks = tracks[:150]
     dist = Counter(t.get("genre") or "unbekannt" for t in tracks)
-    lines = "\n".join(f"- {t.get('artist')} - {t.get('title')} [{t.get('genre') or '?'} / {t.get('subgenre') or '?'}]"
-                      for t in tracks)
+    lines = "\n".join(f"- {t.get('artist')} - {t.get('title')} [{_sorted_as(t)}]" for t in tracks)
     prompt = (
         "You are an expert music curator. Analyse this playlist.\n"
         f"Name: {name or '-'}\nSongs ({len(tracks)}):\n{lines}\n\n"

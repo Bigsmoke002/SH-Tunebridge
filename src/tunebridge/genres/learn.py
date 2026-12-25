@@ -446,7 +446,11 @@ def _reclassify(only_tag: str | None) -> dict:
     return {"changed": changed, "total": total}
 
 
-_FIXED = ("eigene Einordnung", "Gemeinschafts-Datenbank")     # Herkunft, die nie automatisch überschrieben wird
+# Herkunft, die nie automatisch überschrieben wird. „soundcloud“: vom Künstler selbst angegeben. Nachrechnen lässt sich das
+# nicht, denn seine Angabe darf die App nicht aufheben – nur das Ergebnis.
+_FIXED = ("eigene Einordnung", "Gemeinschafts-Datenbank", "soundcloud")
+# Herkunft, die nur eine Schätzung ist: aus dem Tempo, von der KI oder nach den übrigen Uploads des Künstlers bei SoundCloud
+GUESSED = ("bpm", "llm_genre", "soundcloud_artist")
 
 
 def _song_moves(own: dict[str, dict]) -> tuple[dict[str, dict], dict[str, tuple], list[tuple]]:
@@ -502,7 +506,7 @@ def _verdict(track: dict, extra: dict | None):
     if not c.genre and not c.niche:
         return None
     genre, sub, niche = track.get("genre"), c.subgenre, c.niche
-    if c.confidence <= 0.2 and genre and (extra is None or source in ("bpm", "llm_genre")):
+    if c.confidence <= 0.2 and genre and (extra is None or source in GUESSED):
         return None    # nur grobe Tags -> bessere Schätzung (Tempo/LLM) bzw. Genre unbekannter Herkunft nicht überschreiben
     if not sub and (not c.genre or (genre == c.genre and (extra is None or source == "llm"))):
         sub = track.get("subgenre")   # Tags sagen nichts zum Subgenre -> vom LLM (oder unbekannt woher) bestimmtes behalten
@@ -515,5 +519,5 @@ def _put(track: dict, extra: dict | None, new: tuple, c) -> None:
     track["genre"], track["subgenre"], track["niche"] = new
     if extra is not None and c.genre:
         extra["confidence"] = c.confidence
-        if extra.get("genre_source") in ("bpm", "llm_genre", None):
+        if extra.get("genre_source") in (*GUESSED, None):
             extra["genre_source"] = "tags"

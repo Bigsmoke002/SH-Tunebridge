@@ -19,6 +19,7 @@ import httpx
 from . import ratelimit, store
 from .matching import best_match
 from .models import Track
+from .songcache import links_of
 
 PLATFORMS = [
     # id, Name, Such-URL ({q} = "Künstler Titel")
@@ -85,6 +86,7 @@ def links(t: Track, known: dict[str, str] | None = None, lookup: bool = True) ->
         direct.setdefault("spotify", f"https://open.spotify.com/track/{t.ids['spotify']}")
     if t.ids.get("youtube"):
         direct.setdefault("youtube", f"https://youtu.be/{t.ids['youtube']}")
+    direct = {**links_of(t), **direct}
     hit = store.cache_get("match:tidal", store.track_key(t))  # aus früheren Übertragungen, kostet nichts
     if hit and (hit.get("ids") or {}).get("tidal"):
         direct.setdefault("tidal", f"https://tidal.com/browse/track/{hit['ids']['tidal']}")

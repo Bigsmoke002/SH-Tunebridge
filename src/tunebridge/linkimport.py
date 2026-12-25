@@ -8,7 +8,7 @@ Nur offizielle Schnittstellen bzw. öffentliche Web-/Embed-Metadaten (ohne fremd
 * Apple Music   – iTunes-Lookup-API (Songs, Alben) und öffentliche Playlist-Seite (bis 100 Songs), ohne Login
 * YouTube/Music – oEmbed (einzelnes Video); Playlists mit eigenem YouTube-API-Key (bis 2000 Songs) oder
                   ohne Key über die öffentliche Playlist-Seite (bis 100 Songs)
-* SoundCloud    – oEmbed (einzelner Song)
+* SoundCloud    – offizielle API mit deinem verbundenen Konto (Songs und Playlists); ohne Login oEmbed (nur einzelne Songs)
 * Deezer-Profil – Lieblingssongs eines öffentlichen Profils (öffentliche API)
 * Last.fm-Profil – „Loved Tracks“ (offizielle API, eigener Last.fm-Key) – Last.fm sammelt das Hören von
                   Spotify, YouTube & Co., liefert also viele zusätzliche Infos
@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from . import config
+from .matching import name_key
 from .models import Track
 
 UA = {"User-Agent": "SH-Tunebridge"}
@@ -73,10 +74,16 @@ def _expand(url: str) -> str:
     if host in ("deezer.page.link", "link.deezer.com", "spotify.link", "on.soundcloud.com", "youtu.be"):
         if host == "youtu.be":
             return "https://www.youtube.com/watch?v=" + urlsplit(url).path.strip("/")
+        only_target = host == "on.soundcloud.com"       # das Ziel trägt eine Kennung dessen, der geteilt hat -> nicht damit aufrufen
         try:
-            return str(httpx.head(url, timeout=10, follow_redirects=True, headers=UA).url)
+            r = httpx.head(url, timeout=10, follow_redirects=not only_target, headers=UA)
         except httpx.HTTPError as e:
             raise LinkError(f"Kurzlink nicht auflösbar: {e}") from e
+        if not only_target:
+            return str(r.url)
+        if not (target := r.headers.get("location")):
+            raise LinkError("SoundCloud kennt diesen Kurzlink nicht (mehr)")
+        return target
     return url
 
 
@@ -113,8 +120,9 @@ def parse(url: str) -> dict:
             return {"service": "youtube", "kind": "playlist", "id": q["list"][0]}
         if "v" in q:
             return {"service": "youtube", "kind": "track", "id": q["v"][0]}
-    if host.endswith("soundcloud.com") and path.count("/") >= 2:
-        return {"service": "soundcloud", "kind": "playlist" if "/sets/" in path else "track", "id": url}
+    if host.endswith("soundcloud.com") and path.strip("/").count("/") >= 1:
+        from .genres.sources.soundcloud import song_url
+        return {"service": "soundcloud", "kind": "playlist" if "/sets/" in path else "track", "id": song_url(url)}
     raise LinkError("Diesen Link kenne ich nicht. Unterstützt: Deezer (auch Profile), Spotify, TIDAL, Apple Music, "
                     "YouTube, SoundCloud, Last.fm-Profile")
 
@@ -393,6 +401,47 @@ def split_title(raw: str, author: str = "") -> tuple[list[str], str]:
     return ([author] if author else []), t
 
 
+MAX_SONG_S = 900        # länger ist kein einzelner Song: Bei einem Mix oder Livestream meldet der Player nur dessen Titel
+
+
+def from_player(p: dict | None) -> Track | None:
+    """Der Song, den dein Browser oder eine Musik-App gerade meldet (recognize/players.minimal) – ohne Netzabfrage.
+    None = Titel oder Künstler fehlt, oder es läuft etwas Längeres als ein Song."""
+    p = p or {}
+    length = p.get("length_s") or 0
+    artists, title = split_title(p.get("title") or "", p.get("artist") or "")
+    if not (artists and title) or length > MAX_SONG_S:
+        return None
+    return Track(title=title, artists=artists, album=p.get("album") or None, duration_ms=round(length * 1000) or None)
+
+
+def player_song(p: dict | None) -> Track | None:
+    """Derselbe Song mit allem, was der Dienst dazu sagt, von dem er gerade läuft. Fragt ihn also – nur nach einem Klick."""
+    from . import debuglog as dbg
+    from .genres.sources import soundcloud
+    from .providers import get_provider
+    from .providers.soundcloud import to_track
+    from .songcache import keys
+    if not (t := from_player(p)):
+        return None
+    url = p.get("url") or ""
+    try:
+        for c in resolve(url)["tracks"] if parse(url)["kind"] == "track" else []:
+            if name_key(c.title) == name_key(t.title):
+                return c
+    except Exception as e:  # noqa: BLE001 – Startseite, Likes, Suche: Die Adresse gehört oft nicht zum Song
+        dbg.event("erkennen", "Adresse des Players ist nicht die des Songs", grund=str(e))
+    try:
+        if urlsplit(url).hostname in ("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com") and soundcloud.ready():
+            hits = get_provider("soundcloud").ask("/tracks", q=f"{t.artist} {t.title}", limit=20, linked_partitioning="true") or {}
+            for d in hits.get("collection") or []:
+                if d.get("title") and keys(c := to_track(d))[-1] == keys(t)[-1]:
+                    return c
+    except Exception as e:  # noqa: BLE001 – was der Player meldet, reicht auch
+        dbg.problem("erkennen", "Song nicht bei SoundCloud gesucht", grund=str(e))
+    return t
+
+
 def _youtube_public_playlist(i: str) -> tuple[str, list[Track]]:
     """Öffentliche YouTube-Playlist aus ytInitialData (ohne Login und ohne API-Key, bis 100 Videos)."""
     page = _get_html(f"https://www.youtube.com/playlist?list={i}", extra_headers={"Cookie": _YT_CONSENT})
@@ -480,12 +529,47 @@ def _youtube(kind: str, i: str) -> tuple[str, list[Track]]:
 
 
 def _soundcloud(kind: str, url: str) -> tuple[str, list[Track]]:
-    if kind == "playlist":
-        raise LinkError("SoundCloud-Sets bietet SoundCloud ohne API-Zugang nicht an – bitte einzelne Songs")
-    d = _get("https://soundcloud.com/oembed", params={"url": url, "format": "json"})
+    from .genres.sources import soundcloud
+    if soundcloud.ready():
+        if found := _soundcloud_api(kind, url):
+            return found
+    elif kind == "playlist":
+        raise LinkError("SoundCloud-Playlists gibt es nur mit verbundenem SoundCloud-Konto (Dienste › Konten). Einzelne Songs gehen auch ohne")
+    try:
+        d = _get("https://soundcloud.com/oembed", params={"url": url, "format": "json"})
+    except LinkError as e:
+        raise LinkError("SoundCloud: Song nicht gefunden oder nicht öffentlich") if str(e) in ("HTTP 403", "HTTP 404") else e from e
     raw = re.sub(r"\s+by\s+" + re.escape(d.get("author_name", "")) + r"$", "", d.get("title", ""))
     artists, title = split_title(raw, d.get("author_name", ""))
-    return title, [Track(title=title, artists=artists, ids={"soundcloud": url})]
+    cover = d.get("thumbnail_url") or ""
+    return title, [Track(title=title, artists=artists, ids={"soundcloud": url},
+                         cover=cover.replace("-t500x500.", "-t300x300.") if "sndcdn.com/" in cover else None)]     # sonst nur ihr Logo
+
+
+def _soundcloud_api(kind: str, url: str) -> tuple[str, list[Track]] | None:
+    """Über die offizielle API. None = klappt gerade nicht, einen einzelnen Song kennt aber auch oEmbed."""
+    from . import debuglog as dbg
+    from .providers import get_provider
+    from .providers.oauth import OAuthError
+    from .providers.soundcloud import to_track
+    from .ratelimit import LimitReached
+    sc = get_provider("soundcloud")
+    try:
+        d = sc.ask("/resolve", url=url) or {}
+        if d.get("kind") == "playlist":
+            songs = [to_track(t) for t in d.get("tracks") or [] if t.get("title")]
+            if len(songs) < (d.get("track_count") or 0):        # lange Playlist: seitenweise nachladen
+                songs = sc.playlist_tracks(str(d.get("id") or d.get("urn")))
+            return d.get("title") or "SoundCloud-Playlist", songs
+        if d.get("title"):
+            return (t := to_track(d)).title, [t]
+        why = "nicht gefunden oder nicht öffentlich"
+    except (OAuthError, LimitReached, httpx.HTTPError) as e:
+        dbg.error("links", "SoundCloud API", e)
+        why = str(e)
+    if kind == "playlist":
+        raise LinkError(f"SoundCloud: {why}")
+    return None
 
 
 def resolve(url: str) -> dict:
@@ -539,8 +623,9 @@ _HIDDEN = ("cancel", "preset", "rest", "tracks", "first", "order")
 def _analyse_one(t: Track) -> dict:
     from .enrich import enrich
     from .recognize.engines import Recognition
+    from .songcache import links_of
     rec = Recognition(engine="link", title=t.title, artists=t.artists or [""], album=t.album, isrc=t.isrc,
-                      cover=t.cover, preview_url=t.preview_url, duration_ms=t.duration_ms)
+                      cover=t.cover, preview_url=t.preview_url, duration_ms=t.duration_ms, links=links_of(t))
     track, extra = enrich(rec)
     track.ids = {**t.ids, **track.ids}
     return {"title": track.title, "artist": track.artist, "artists": track.artists, "album": track.album,
@@ -548,7 +633,8 @@ def _analyse_one(t: Track) -> dict:
             "preview_url": track.preview_url or t.preview_url, "genre": track.genre, "subgenre": track.subgenre,
             "niche": track.niche, "confidence": extra.get("confidence"), "bpm": extra.get("bpm"),
             "deezer": (extra.get("links") or {}).get("deezer", "").rsplit("/", 1)[-1] or None,
-            "tags": list((track.tags or {}).keys())[:20], "ai": extra.get("ai"), "why": why_no_genre(track, extra)}
+            "tags": list((track.tags or {}).keys())[:20], "ai": extra.get("ai"), "source": extra.get("genre_source"),
+            "why": why_no_genre(track, extra)}
 
 
 def why_no_genre(track: Track, extra: dict) -> str | None:
@@ -560,6 +646,10 @@ def why_no_genre(track: Track, extra: dict) -> str | None:
     tags = [t for t in (track.tags or {}) if not t.startswith("_")]
     if tags:
         return "Tags passen zu keinem bekannten Genre: " + ", ".join(tags[:4])
+    if extra.get("soundcloud"):
+        return "Kein Dienst kennt den Song, und der Künstler hat bei SoundCloud kein Genre angegeben"
+    if (extra.get("links") or {}).get("soundcloud"):
+        return "Kein Dienst kennt den Song. Mit verbundenem SoundCloud-Konto liest die App dort das Genre mit"
     if not (extra.get("links") or {}).get("deezer") and not extra.get("cover") and not track.isrc:
         return "Bei Deezer und Last.fm nicht gefunden (Schreibweise? Nur auf YouTube/SoundCloud?)"
     return "Gefunden, aber nirgends mit Genre-Angaben"

@@ -345,9 +345,11 @@ def _run_inner(job: dict) -> None:
             job["state"] = "ai"
             try:
                 from . import ai
-                fixes = ai.review_genres(job["items"])
+                # Was der Künstler bei SoundCloud angegeben hat, weiß er besser – und es darf an keine KI
+                items = [it for it in job["items"] if not (it.get("source") or "").startswith("soundcloud")]
+                fixes = ai.review_genres(items)
                 for f in fixes:
-                    it = job["items"][f["i"]]
+                    it = items[f["i"]]
                     it["ki"] = {"vorher": [it.get("genre"), it.get("subgenre")], "grund": f.get("grund")}
                     it["genre"], it["subgenre"] = f["genre"], f.get("subgenre")
                 job["ai_fixes"] = len(fixes)

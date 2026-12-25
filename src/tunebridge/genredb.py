@@ -27,7 +27,8 @@ from . import debuglog as dbg
 from .matching import name_key, normalize
 from .models import Track
 
-SOURCES = ("korrektur", "playlist", "app", "ki")
+SOURCES = ("korrektur", "playlist", "app", "ki", "soundcloud")
+KEEP = "soundcloud"         # Vorschlag, der auf der Angabe des Künstlers bei SoundCloud beruht: bleibt auf diesem PC
 NAMESPACE = "sh-tunebridge-genredb"
 DB_FILE = "genredb.json"
 CHECK_EVERY = 24 * 3600
@@ -181,10 +182,11 @@ def counts() -> dict:
 
 # ------------------------------------------------------------------ Senden (über outbox.py)
 def upload_entries(limit: int = 200) -> list[dict]:
-    """Noch nicht gesendete Einordnungen – nur Song (Künstler/Titel/ISRC), Genre, Subgenre, Herkunft."""
+    """Noch nicht gesendete Einordnungen – nur Song (Künstler/Titel/ISRC), Genre, Subgenre, Herkunft. Ohne die, die auf der
+    Angabe des Künstlers bei SoundCloud beruhen: Die gehört nicht in eine andere Datenbank."""
     with _conn() as c:
         _ensure(c)
-        rows = c.execute("SELECT * FROM genre_votes WHERE sent IS NULL ORDER BY ts LIMIT ?", (limit,)).fetchall()
+        rows = c.execute("SELECT * FROM genre_votes WHERE sent IS NULL AND source != ? ORDER BY ts LIMIT ?", (KEEP, limit)).fetchall()
     return [{"uid": r["uid"], "zeit": time.strftime("%Y-%m-%d", time.localtime(r["ts"])), "art": "genre",
              "song": {"artist": r["artist"], "title": r["title"], "isrc": r["isrc"]},
              "details": {"genre": r["genre"], "subgenre": r["subgenre"], "herkunft": r["source"],
@@ -349,6 +351,7 @@ def _propose(it: dict) -> None:
     pl_g, pl_s = it.get("pl_genre"), it.get("pl_subgenre")
     ki = it.get("ki") or {}
     ki_g, ki_s = ki.get("genre"), ki.get("subgenre")
+    app = KEEP if (it.get("app_source") or "").startswith("soundcloud") else "app"
     if it.get("own"):
         o = it["own"]
         it.update(genre=o["genre"], subgenre=o["subgenre"], source=o["source"], status="eingeordnet")
@@ -356,13 +359,14 @@ def _propose(it: dict) -> None:
     if pl_g:
         sub = pl_s or (app_s if app_g == pl_g else None) or (ki_s if ki_g == pl_g else None)
         clash = (app_g and app_g != pl_g and conf >= 0.5) or (ki_g and ki_g != pl_g)
-        it.update(genre=pl_g, subgenre=sub, source="playlist", status="pruefen" if clash else "ok")
+        it.update(genre=pl_g, subgenre=sub, source=app if app == KEEP and sub and sub != pl_s else "playlist",
+                  status="pruefen" if clash else "ok")
     elif app_g and ki_g:
         same = app_g == ki_g
-        it.update(genre=app_g, subgenre=app_s or (ki_s if same else None), source="app",
+        it.update(genre=app_g, subgenre=app_s or (ki_s if same else None), source=app,
                   status="ok" if same and conf >= 0.4 else "pruefen")
     elif app_g:
-        it.update(genre=app_g, subgenre=app_s, source="app", status="ok" if conf >= 0.6 else "pruefen")
+        it.update(genre=app_g, subgenre=app_s, source=app, status="ok" if conf >= 0.6 else "pruefen")
     elif ki_g:
         it.update(genre=ki_g, subgenre=ki_s, source="ki", status="pruefen")
     else:
@@ -390,7 +394,7 @@ def _run(job: dict) -> None:
                 a = {"title": t.title, "artists": t.artists, "isrc": t.isrc, "genre": None, "cover": t.cover}
             it = {"i": i, "title": a.get("title") or t.title, "artists": a.get("artists") or t.artists,
                   "album": a.get("album") or t.album, "isrc": a.get("isrc") or t.isrc, "cover": a.get("cover"),
-                  "bpm": a.get("bpm"), "app_genre": a.get("genre"), "app_subgenre": a.get("subgenre"),
+                  "bpm": a.get("bpm"), "app_genre": a.get("genre"), "app_subgenre": a.get("subgenre"), "app_source": a.get("source"),
                   "confidence": a.get("confidence"), "pl_genre": pl_g, "pl_subgenre": pl_s,
                   "own": own(a.get("artists") or t.artists, a.get("title") or t.title, a.get("isrc") or t.isrc)}
             _propose(it)
