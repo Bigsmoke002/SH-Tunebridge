@@ -56,7 +56,7 @@ Tag eine signierte Datei (nur Song → Genre) vom selben Server. Gesendet werden
 Server nur die Anfrage mit deiner IP-Adresse. Geladen wird erst, nachdem du den Einrichtungsdialog mit bestätigter
 Datenschutzerklärung gespeichert hast. Rechtsgrundlage: berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO) an einer
 besseren Genre-Erkennung; du kannst jederzeit widersprechen, indem du den Schalter abwählst (Einstellungen ›
-Datenschutz oder › Gemeinschaft) – die geladene Datei wird dann sofort entfernt.
+Datenschutz) – die geladene Datei wird dann sofort entfernt.
 
 Nie gesendet: Ton/Aufnahmen, Rechner-, Benutzer- oder Gerätenamen, Konten, Tokens, ganze Playlists,
 Playlist-Namen, Uhrzeiten.
@@ -84,9 +84,9 @@ temporäre Datei vor und wird danach sofort gelöscht. Stille wird gar nicht ers
 
 | Empfänger | Daten | Wann |
 |---|---|---|
-| Shazam (Apple) | Fingerabdruck der Aufnahme – **kein hörbares Audio** | nur nach Klick auf „Erkennen“ (im Dauer-Modus bis zum nächsten Klick). Nur wenn du nach „Nichts erkannt“ oder einem unsicheren Treffer auf „Als Slowed/Sped-up suchen“ klickst: bis zu 3 weitere Fingerabdrücke der lokal im Tempo umgerechneten Aufnahme (nie automatisch) |
+| Shazam (Apple) | Fingerabdruck der Aufnahme – **kein hörbares Audio** | nur nach Klick auf „Erkennen“ (bei „Durchgehend“ bis zum nächsten Klick). Nur wenn du nach „Nichts erkannt“ oder einem unsicheren Treffer auf „Als Slowed/Sped-up suchen“ klickst: bis zu 3 weitere Fingerabdrücke der lokal im Tempo umgerechneten Aufnahme (nie automatisch) |
 | AudD, ACRCloud | Aufnahme-Ausschnitt (Audio) | **nur mit deiner Zustimmung**, getrennt für Desktop und Mikrofon |
-| Deezer, iTunes-Suche, Last.fm, MusicBrainz | Künstler und Titel (ggf. ISRC); zur Genre-Prüfung die Kennung des schon gefundenen Künstlers | nach einer Erkennung, beim Link-Einfügen, Sortieren und automatischen Abgleich (Cover, Hörprobe, Genre, Mikro-Genre); wenn du einen nicht erkannten Song mit „Übernehmen“ vom Player übernimmst; außerdem wenn du unter *Einstellungen › Gelernte Genres* auf „Neu nachschlagen“ klickst – dann für gespeicherte Songs, deren Genre die App nicht sicher weiß. Einträge, die keiner der Dienste kennt (z. B. Videos ohne Musik), werden dabei nicht noch einmal verschickt |
+| Deezer, iTunes-Suche, Last.fm, MusicBrainz | Künstler und Titel (ggf. ISRC); zur Genre-Prüfung die Kennung des schon gefundenen Künstlers | nach einer Erkennung, beim Link-Einfügen, Sortieren und automatischen Abgleich (Cover, Hörprobe, Genre, Mikro-Genre); wenn du einen nicht erkannten Song mit „Übernehmen“ vom Player übernimmst; außerdem wenn du unter *Einstellungen › Erkennung und Genres › Gelernte Genres* auf „Neu nachschlagen“ klickst – dann für gespeicherte Songs, deren Genre die App nicht sicher weiß. Einträge, die keiner der Dienste kennt (z. B. Videos ohne Musik), werden dabei nicht noch einmal verschickt |
 | Deezer („Mehr vom Künstler“) | Kennung des Songs bzw. Künstlers | beim Öffnen eines Songs |
 | YouTube (Google LLC, USA) / Spotify AB („Ersatz-Hörprobe“, Standard: aus) | Beim Laden des eingebetteten offiziellen Players: IP-Adresse, Geräte-/Browserdaten, ggf. Cookies des Anbieters. Zum Finden des Videos: Titel und Künstler an die offizielle YouTube-Suche (mit deinem eigenen YouTube-Schlüssel bzw. deiner YouTube-Verbindung) bzw. an die Spotify-Suche deiner verbundenen Spotify-App | nur wenn du es je Anbieter erlaubt hast (Einstellungen › Datenschutz) **und** Deezer/Apple keine Hörprobe haben; gefundene Kennungen höchstens 30 Tage lokal gemerkt, beim Widerruf gelöscht. Es gelten die [YouTube-Nutzungsbedingungen](https://www.youtube.com/t/terms), die [Datenschutzerklärung von Google](https://policies.google.com/privacy) bzw. die [Datenschutzhinweise von Spotify](https://www.spotify.com/de/legal/privacy-policy/) |
 | Deezer, Apple (iTunes-Suche, Charts-Feed), MusicBrainz („Entdecken“) | dein Suchbegriff bzw. die Kennung des angetippten Künstlers, Albums oder Genres; zum Zuordnen auf der Künstlerseite der Künstlername | nur während du unter „Entdecken“ suchst oder etwas öffnest, jede Quelle einzeln abschaltbar; Ergebnis höchstens 1 Stunde im Arbeitsspeicher, Suchbegriffe werden nicht gespeichert |
@@ -144,7 +144,7 @@ SH-Tunebridge hält sich vorab an die Anfrage-Grenzen der Dienste (Last.fm ≤ 5
 iTunes ~20/min, Shazam vorsichtig 12/min). Blockt ein Dienst trotzdem, pausiert die App ihn und zeigt
 „Limit erreicht – wieder frei in … s“ an. Während einer Shazam-Pause wird nichts aufgenommen.
 
-## Weniger Anfragen: Song-Speicher, lokale Wiedererkennung, Dauer-Modus
+## Weniger Anfragen: Song-Speicher, lokale Wiedererkennung, „Durchgehend“
 
 - **Song-Speicher:** Einmal nachgeschlagene Songs (Genre, Links, Cover- und Hörproben-*Adressen* – keine Bilder
   oder Audiodateien) bleiben lokal gespeichert. Häufig gebrauchte Einträge hält die App zusätzlich im
@@ -157,10 +157,10 @@ iTunes ~20/min, Shazam vorsichtig 12/min). Blockt ein Dienst trotzdem, pausiert 
   eine Stunde) und werden erst nach „Stimmt“ gespeichert; „Falsch“ verwirft sie und löscht den
   Eintrag aus dem Verlauf. Markierst du eine andere Erkennung mit „Falsch erkannt“, löscht die App auch alle schon
   gespeicherten Hashes zu diesem Song. Nichts davon wird gesendet.
-- **Dauer-Modus:** Nach einem Treffer wartet die App, solange derselbe Song läuft, und hört dabei
+- **„Durchgehend“ (bis Version 0.14.0 „Dauer-Modus“):** Nach einem Treffer wartet die App, solange derselbe Song läuft, und hört dabei
   nur lokal auf Pausen und Klangwechsel (Pegel/Frequenzbänder im Arbeitsspeicher, nichts wird
   gespeichert oder gesendet). Zusätzlich liest sie über die Linux-Mediensteuerung (MPRIS), ob dein
-  Player einen neuen Titel meldet. Das gilt nur, solange du den Dauer-Modus selbst gestartet hast.
+  Player einen neuen Titel meldet. Das gilt nur, solange du „Durchgehend“ selbst gestartet hast.
 - Unter Einstellungen › Sicherung und Speicher › Zwischenspeicher siehst du, was wie viel Platz belegt, und kannst es leeren.
 
 ## KI-Analyse (Claude, OpenAI, Gemini, Programme auf deinem Rechner, eigener Server)
@@ -662,7 +662,8 @@ Protokoll. Inhalte deiner Einträge sind darin nicht enthalten.
 Du hast das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung (Art. 18),
 Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21 DSGVO) sowie das Recht, eine erteilte Einwilligung
 jederzeit zu widerrufen (Art. 7 Abs. 3). Da der Entwickler dich nicht kennt, nenne bei Anfragen per E-Mail
-bitte die Kennung aus Einstellungen › Nicht erkannt (Art. 11 DSGVO) – am schnellsten geht es direkt in der App.
+bitte die Kennung aus Einstellungen › Datenschutz › „Beim Entwickler gespeichert“ (Art. 11 DSGVO) – am
+schnellsten geht es direkt in der App.
 Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), z. B. bei der
 Behörde deines Bundeslandes.
 

@@ -96,7 +96,7 @@ private fun ScanStep(back: () -> Unit, found: (PcSync.Invite) -> Unit) {
         TopBack(back)
         ScreenHeader("Mit PC koppeln")
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Text("Am PC in SH-Tunebridge: Einstellungen › Handy › „Handy koppeln“. Dann den QR-Code hier scannen. " +
+            Text("Am PC in SH-Tunebridge: Einstellungen › Handy und Discord › „Handy koppeln“. Dann den QR-Code hier scannen. " +
                 "Gekoppelt wird erst, wenn du auf der nächsten Seite und am PC zustimmst.",
                 style = TbType.body, color = Tb.text2)
             Spacer(Modifier.height(16.dp))

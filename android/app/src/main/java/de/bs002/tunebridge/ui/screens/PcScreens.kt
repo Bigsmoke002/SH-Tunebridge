@@ -292,7 +292,7 @@ fun PcScreen(pcId: String, back: () -> Unit, toast: (String) -> Unit) {
             SectionLabel("Unterwegs")
             TbCard(Modifier.fillMaxWidth(), padding = 14.dp) {
                 SettingRow("Unterwegs abgleichen",
-                    "Auch ohne gemeinsames Netz – verschlüsselt über shtunebridge.bs002.de. Am PC unter Einstellungen › Handy ebenfalls „Unterwegs“ einschalten.",
+                    "Auch ohne gemeinsames Netz – verschlüsselt über shtunebridge.bs002.de. Am PC unter Einstellungen › Handy und Discord ebenfalls „Unterwegs“ einschalten.",
                     link.relay) { on ->
                     if (on) askRelay = true else scope.launch { App.sync.setRelay(link.pcId, false); toast("Unterwegs-Abgleich aus – Ablagen auf dem Server gelöscht") }
                 }
@@ -325,7 +325,7 @@ fun PcScreen(pcId: String, back: () -> Unit, toast: (String) -> Unit) {
         title = { Text("${link.pcName} entkoppeln?", style = TbType.title, color = Tb.text) },
         text = {
             Text("Das Handy gleicht dann nicht mehr mit diesem PC ab. Dein Verlauf bleibt auf dem Handy, die Playlists dieses PCs werden vom Handy entfernt. " +
-                "Am PC kannst du das Handy unter Einstellungen › Handy ebenfalls entfernen.", style = TbType.body, color = Tb.text2)
+                "Am PC kannst du das Handy unter Einstellungen › Handy und Discord ebenfalls entfernen.", style = TbType.body, color = Tb.text2)
         },
         confirmButton = {
             TbButton("Entkoppeln", {
