@@ -50,6 +50,10 @@ def run() -> None:
             _quit()
 
     try:
+        if osutil.LINUX:
+            # Qt hier vollständig laden, bevor andere Threads (Begleiter-Start, Anfragen über ipc) danach greifen: Laden
+            # zwei Threads PySide6 gleichzeitig, stürzt die App ab, noch bevor das Fenster da ist.
+            import PySide6.QtWebEngineWidgets  # noqa: F401
         CORE.start()
         _serve_ipc(ipc, CORE)
         # Tray/Schwebe-Icon gleich mit starten – nicht erst, wenn das App-Fenster fertig geladen ist

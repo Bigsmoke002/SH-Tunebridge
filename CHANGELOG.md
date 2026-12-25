@@ -3,6 +3,11 @@
 Alle Versionen sind mit dem Release-Schlüssel signiert (siehe `src/tunebridge/release_signers`).
 Der Updater installiert nur signierte Versionen.
 
+## Unveröffentlicht (0.15.2)
+- **Linux: Die App startet zuverlässig.** Selten stürzte sie direkt nach dem Start ab, bevor das Fenster zu sehen war,
+  und erst der nächste Start klappte. Das konnte nur passieren, wenn das Symbol in der Statusleiste oder das
+  Schwebe-Icon eingeschaltet war. Betroffen waren alle Linux-Versionen seit 0.6.0. Daten gingen dabei nicht verloren.
+
 ## 0.15.1 – 2026-12-25
 - **Android: Das Mikrofon geht nicht mehr von selbst an.** Hattest du das Erkennen über Schnellkachel, Widget oder
   Kurzbefehl gestartet und Android die App später im Hintergrund beendet, etwa für ein Update, dann hörte sie beim
