@@ -228,7 +228,8 @@ private fun StatusText(state: Listener.State, system: Boolean) {
         is Listener.State.Recording -> "Höre zu …" to "Tippen bricht ab"
         Listener.State.Analysing -> "Erkenne …" to "Fingerabdruck geht an Shazam – kein Ton"
         is Listener.State.Found -> (if (state.unsure) "Erkannt – aber unsicher" else "Erkannt") to Fmt.ago(state.rec.ts)
-        is Listener.State.NotFound -> "Nichts erkannt" to "Ton kam an (${state.levelDb.toInt()} dB) – an einer anderen Stelle nochmal probieren"
+        is Listener.State.NotFound -> "Nichts erkannt" to "Ton kam an (${state.levelDb.toInt()} dB) – an einer anderen Stelle nochmal probieren. " +
+            "Songs von SoundCloud kennt Shazam oft nicht: Teile sie dort mit SH-Tunebridge."
         is Listener.State.Silent -> "Kein Ton angekommen" to
             if (sys && App.listener.lastSystem) when {
                 state.bitPerfect -> "Deine Musik-App gibt den Ton „bit-perfect“ direkt an die USB-Soundkarte – daran kommt Android nicht heran. " +

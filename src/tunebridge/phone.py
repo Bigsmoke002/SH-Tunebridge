@@ -750,24 +750,28 @@ def apply(req: dict, device_name: str) -> dict:
 
 def _enrich_later(uids: list[str]) -> None:
     """Genre, BPM, Links usw. wie bei einer Erkennung am PC nachschlagen – im Hintergrund, die Antwort wartet nicht."""
-    def run():
-        from .enrich import enrich
-        from .recognize.engines import Recognition
-        for uid in uids:
-            r = next(iter(store.recognitions_by_uid([uid])), None)
-            if not r:
-                continue
-            t, x = r["track"], r["extra"] or {}
-            try:
-                rec = Recognition(engine="shazam", title=t["title"], artists=t.get("artists") or [], album=t.get("album"),
-                                  isrc=t.get("isrc"), cover=t.get("cover"), preview_url=t.get("preview_url"),
-                                  links=x.get("links") or {}, label=x.get("label"), year=x.get("year"),
-                                  genres=[x["shazam_genre"]] if x.get("shazam_genre") else [])
-                track, extra = enrich(rec)
-                store.update_recognition(r["id"], asdict(track), {**x, **extra, "engines": x.get("engines") or ["shazam"]})
-            except Exception as e:  # noqa: BLE001 – offline o. Ä.: bleibt wie vom Handy geliefert
-                dbg.error("handy", "Song vom Handy nicht angereichert", e, song=t.get("title"))
-    threading.Thread(target=run, name="handy-anreichern", daemon=True).start()
+    threading.Thread(target=_enrich_now, args=(uids,), name="handy-anreichern", daemon=True).start()
+
+
+def _enrich_now(uids: list[str]) -> None:
+    from .enrich import enrich
+    from .recognize.engines import Recognition
+    for uid in uids:
+        r = next(iter(store.recognitions_by_uid([uid])), None)
+        if not r:
+            continue
+        t, x = r["track"], r["extra"] or {}
+        try:
+            rec = Recognition(engine="shazam", title=t["title"], artists=t.get("artists") or [], album=t.get("album"),
+                              isrc=t.get("isrc"), cover=t.get("cover"), preview_url=t.get("preview_url"),
+                              links=x.get("links") or {}, label=x.get("label"), year=x.get("year"),
+                              genres=[x["shazam_genre"]] if x.get("shazam_genre") else [])
+            track, extra = enrich(rec)
+            if url := (t.get("ids") or {}).get("soundcloud"):       # aus SoundCloud geteilt: Oft gibt es den Song nur dort
+                track.ids = {"soundcloud": url, **track.ids}
+            store.update_recognition(r["id"], asdict(track), {**x, **extra, "engines": x.get("engines") or ["shazam"]})
+        except Exception as e:  # noqa: BLE001 – offline o. Ä.: bleibt wie vom Handy geliefert
+            dbg.error("handy", "Song vom Handy nicht angereichert", e, song=t.get("title"))
 
 
 # ------------------------------------------------------------------ Abgleich übers Internet (Relais)

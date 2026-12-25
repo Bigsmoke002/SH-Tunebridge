@@ -134,6 +134,10 @@ Der Updater installiert nur signierte Versionen.
 - **Android: Abstürze und Einfrieren behoben.** Die App stürzte ab, wenn ein Song doppelt in einer Playlist stand oder
   es für einen Link keine passende App gab. Sie konnte hängen bleiben, wenn beim Zurückholen einer Sicherung oder beim
   Import aus der Shazam-App ein Song dazukam. Playlists, Künstler und Songs mit „%“ im Namen lassen sich jetzt öffnen.
+- **Android: Songs aus SoundCloud übernehmen.** Viele Uploads dort kennt Shazam nicht. Tippe in SoundCloud auf „Teilen“
+  und wähle SH-Tunebridge: Titel, Künstler und der direkte Link landen im Verlauf, das Genre ergänzt der PC beim
+  Abgleich. Findet das Erkennen nichts, weist die App darauf hin. Teilst du einen Link, bevor du die
+  Datenschutz-Hinweise bestätigt hast, fragt die App jetzt erst danach nach.
 - **Android: Die Aufnahme endet mit einer Meldung,** wenn das Mikrofon oder die Freigabe mittendrin wegfällt. Bisher
   lief sie endlos weiter.
 - **Android: Mix und Set-Planer überstehen kurze Funklöcher.** Antwortet der PC kurz nicht, fragt das Handy weiter nach

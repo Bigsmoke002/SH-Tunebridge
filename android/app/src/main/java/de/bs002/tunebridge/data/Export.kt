@@ -30,6 +30,7 @@ object Export {
         i.links["spotify"]?.takeIf { it.startsWith("https://") }?.let { return it }
         i.links["shazam"]?.takeIf { it.startsWith("https://") }?.let { return it }
         t.ids["youtube"]?.let { return "https://music.youtube.com/watch?v=$it" }
+        (t.ids["soundcloud"] ?: i.links["soundcloud"])?.takeIf { it.startsWith("https://") }?.let { return it }
         return "https://www.deezer.com/search/" + URLEncoder.encode("${t.artists.firstOrNull().orEmpty()} ${t.title}".trim(), "UTF-8").replace("+", "%20")
     }
 
@@ -62,6 +63,7 @@ object Export {
         "handy-mikrofon" -> "Handy (Mikrofon)"
         "handy-ton" -> "Handy (Handy-Ton)"
         "geteilt" -> "Aus Shazam geteilt"
+        "geteilt-soundcloud" -> "Aus SoundCloud geteilt"
         "shazam-app" -> "Shazam-App"
         else -> "PC"
     }

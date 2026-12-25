@@ -37,7 +37,7 @@ Ziel-Domain `shtunebridge.bs002.de` wählbar):
   Benutzername, Rechnername, Home-Pfad und Schlüssel werden vorher geschwärzt.
 - *Erkannte Songs (Genre-Analyse)* – Datum, Künstler, Titel, ISRC, ermitteltes Genre/Subgenre/Nische,
   Sicherheit, Genre-Quelle, genutzter Dienst, Tempo-Faktor. Nicht dabei sind Songs, deren Titel nur dein Player
-  gemeldet hat, und Songs, deren Genre von SoundCloud stammt.
+  gemeldet hat oder die du am Handy aus SoundCloud geteilt hast, und Songs, deren Genre von SoundCloud stammt.
 - *Zur Gemeinschafts-Genre-Datenbank beitragen* – je Song, den du selbst eingeordnet hast: Datum, Künstler,
   Titel, ISRC, Genre, Subgenre, Herkunft (Playlist-Name / App / KI / von dir geändert). Siehe „Genre-Datenbank“.
 - *Genres meiner Bibliothek beitragen* – je Song, den die App schon kennt: Datum, Künstler, Titel, ISRC, Genre,
@@ -97,7 +97,7 @@ temporäre Datei vor und wird danach sofort gelöscht. Stille wird gar nicht ers
 | Webseiten, die du über „Öffnen“ oder „Kaufen“ aufrufst | IP-Adresse (dein Standard-Browser) | erst beim Klick |
 | Spotify, TIDAL, Deezer, Last.fm, YouTube, SoundCloud | Abruf deiner Playlists und Lieblingssongs; bei Spotify, TIDAL, YouTube und SoundCloud auf Wunsch Playlists anlegen/ergänzen und Songs liken | unter „Dienste“ und beim automatischen Abgleich – nur mit deinem verbundenen Konto bzw. deinem öffentlichen Profil |
 | Der Dienst, von dem ein Link stammt (Spotify, TIDAL, Deezer, Apple, YouTube, SoundCloud) | Adresse des Songs, Albums oder der Playlist | wenn du einen Link einfügst oder einen nicht erkannten Song mit „Übernehmen“ vom Player übernimmst (siehe „Links einfügen“) |
-| SoundCloud („Genre laut SoundCloud“) | Adresse des Songs; hat der Künstler dort kein Genre angegeben, seine Kennung (für das Genre seiner übrigen Songs). Übernimmst du einen Song, der gerade aus einer SoundCloud-Liste läuft, auch Titel und Künstler zum Suchen | nur mit verbundenem SoundCloud-Konto und nur bei Songs, die von dort stammen: beim Einlesen von SoundCloud-Links und wenn kein anderer Dienst das Genre genau kennt (siehe „YouTube- und SoundCloud-Login“) |
+| SoundCloud („Genre laut SoundCloud“) | Adresse des Songs; hat der Künstler dort kein Genre angegeben, seine Kennung (für das Genre seiner übrigen Songs). Übernimmst du einen Song, der gerade aus einer SoundCloud-Liste läuft, auch Titel und Künstler zum Suchen | nur mit verbundenem SoundCloud-Konto und nur bei Songs, die von dort stammen: beim Einlesen von SoundCloud-Links (auch am Handy geteilter) und wenn kein anderer Dienst das Genre genau kennt (siehe „YouTube- und SoundCloud-Login“) |
 | Google (YouTube), SoundCloud, Last.fm | Anmeldung über deine **eigene** App (Client-ID/-Secret bzw. API key/Shared secret); Login-Token bzw. Sitzungsschlüssel und dein Last.fm-Benutzername | nur wenn du den Login einrichtest – direkt zwischen deinem Rechner und dem Dienst, kein Server dazwischen |
 | Deezer, Apple; bei verbundenen Diensten auch deren Bild-Server | deine IP-Adresse | beim Anzeigen von Covern und Abspielen von Hörproben (direkt vom Anbieter) |
 | TIDAL, Spotify, YouTube, SoundCloud (Übertragen) | Titel und Künstler der zu übertragenden Songs (zum Suchen), Name der neuen Playlist | nur wenn du den Dienst verbindest und selbst „Übertragen“ startest |
@@ -385,6 +385,12 @@ Die übernommenen Songs werden wie eigene Erkennungen mit gekoppelten PCs abgegl
 - **Shazam (Apple):** wie am PC nur den Fingerabdruck der Aufnahme – kein hörbares Audio –, dazu Sprache/Land
   und technisch deine IP-Adresse. Teilst du einen Shazam-Link an die App, fragt sie bei Shazam die Song-Angaben
   zu dieser Song-Nummer ab.
+- **SoundCloud:** nur wenn du dort auf „Teilen“ tippst und SH-Tunebridge wählst. Dann fragt die App die offizielle
+  Schnittstelle (`soundcloud.com/oembed`) nach Titel, Künstler und Cover zu diesem einen Song, bei Kurzlinks vorher
+  `on.soundcloud.com`, wohin sie führen. SoundCloud sieht die Adresse des Songs und deine IP-Adresse. Die Kennung
+  dessen, der den Link geteilt hat, entfernt die App vorher und speichert sie nicht.
+- **Teilen vor der Zustimmung:** Teilst du einen Link, bevor du die Hinweise beim ersten Start bestätigt hast, wartet
+  er so lange. Vorher fragt die App weder Shazam noch SoundCloud.
 - **Hörproben (Player):** Erst wenn du auf Reinhören/Abspielen tippst, streamt die App die offizielle
   30-Sekunden-Hörprobe direkt von Apple bzw. Deezer – nichts wird gespeichert. Deezer-Adressen laufen nach einiger
   Zeit ab; dann fragt die App bei Deezer (`api.deezer.com`) nach der aktuellen Adresse – mit Deezer-Nummer, ISRC oder
@@ -413,7 +419,7 @@ Die übernommenen Songs werden wie eigene Erkennungen mit gekoppelten PCs abgegl
   „Entdecken“ oben). Ohne erreichbaren PC nur mit derselben Erlaubnis („Ähnliche Songs, Versionen & Entdecken ohne PC“)
   und nur Deezer direkt; Deezer sieht deine IP-Adresse. Ergebnisse bleiben nur im Arbeitsspeicher (1 Stunde).
 - **Cover:** Nur wenn du „Cover anzeigen“ einschaltest (beim ersten Start Standard: aus), lädt die App die Bilder
-  direkt bei Apple/Deezer – die sehen dabei deine IP-Adresse.
+  direkt bei Apple/Deezer, bei Songs aus SoundCloud dort – die Anbieter sehen dabei deine IP-Adresse.
 - **Dein PC:** siehe unten – im eigenen Netz direkt, unterwegs nur wenn du es einschaltest verschlüsselt über
   `shtunebridge.bs002.de` („Unterwegs abgleichen“). Sonst nichts – keine Google-Play-Dienste, kein Firebase, keine Analyse-, Absturz-
   oder Werbe-SDKs, keine Telemetrie. Android-Sicherungen in die Cloud sind für die App abgeschaltet.

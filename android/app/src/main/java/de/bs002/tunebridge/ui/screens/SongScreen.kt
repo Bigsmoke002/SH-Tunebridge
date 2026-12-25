@@ -147,6 +147,7 @@ fun SongScreen(uid: String, back: () -> Unit, openSimilar: (Track) -> Unit = {},
                 "${when {
                     !rec.host.startsWith("Handy") -> "Am PC (${rec.host}) erkannt"
                     rec.source == "geteilt" -> "Aus Shazam geteilt"
+                    rec.source == "geteilt-soundcloud" -> "Aus SoundCloud geteilt"
                     rec.source == "shazam-app" -> "Aus der Shazam-App übernommen"
                     rec.source == "handy-ton" -> "Vom Handy-Ton erkannt"
                     else -> "Mit dem Handy erkannt"
@@ -192,6 +193,7 @@ fun LinkGrid(t: Track, direct: Map<String, String>) {
         t.ids["deezer"]?.let { put("deezer", "https://www.deezer.com/track/$it") }
         t.ids["tidal"]?.let { put("tidal", "https://tidal.com/browse/track/$it") }
         t.ids["youtube"]?.let { put("youtubemusic", "https://music.youtube.com/watch?v=$it") }
+        t.ids["soundcloud"]?.takeIf { it.startsWith("https://") }?.let { put("soundcloud", it) }
     }
     val known = fromIds + direct.mapKeys { alias[it.key] ?: it.key }
     val tiles = buildList {

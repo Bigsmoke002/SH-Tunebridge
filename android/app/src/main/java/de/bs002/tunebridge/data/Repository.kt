@@ -197,9 +197,10 @@ class Repository(private val db: Db, private val context: android.content.Contex
 
     fun refresh() = reload()
 
-    fun add(track: Track, source: String, extra: JsonObject, ts: Double = System.currentTimeMillis() / 1000.0): Recognition {
+    fun add(track: Track, source: String, extra: JsonObject, ts: Double = System.currentTimeMillis() / 1000.0,
+            engine: String = "shazam"): Recognition {
         val rec = Recognition(uid = "android-" + UUID.randomUUID().toString(), ts = ts,
-            host = host, source = source, engine = "shazam", track = track, extra = extra)
+            host = host, source = source, engine = engine, track = track, extra = extra)
         val id = db.writableDatabase.transaction { insert("recognitions", null, values(rec).apply { put("seq", db.nextSeq()) }) }
         val saved = rec.copy(id = id)
         _history.value = (_history.value + saved).sortedByDescending { it.ts }

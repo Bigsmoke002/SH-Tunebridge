@@ -562,3 +562,19 @@ def test_ai_analysis_does_not_name_the_genre(monkeypatch):
 def test_song_opens_at_soundcloud():
     known = {x["id"]: x for x in links.links(Track("a", ["b"], ids={"soundcloud": SDP + SHARED}), lookup=False)}
     assert known["soundcloud"]["url"] == SDP and known["soundcloud"]["direct"]
+
+
+def test_song_shared_on_the_phone(api, others, monkeypatch):
+    """In SoundCloud auf „Teilen“ getippt und die Handy-App gewählt: Der PC ergänzt das Genre des Künstlers, behält die Adresse
+    (auch fürs Handy) und gibt den Song nicht an den Entwickler."""
+    from tunebridge import outbox, phone
+    monkeypatch.setattr(phone, "_enrich_later", phone._enrich_now)
+    api.song(SDP, "SDP (MOORG BOOTLEG)", "Dubstep")
+    song = {"title": "SDP (MOORG BOOTLEG)", "artists": ["miamoorg"], "ids": {"soundcloud": SDP}}
+    phone.apply({"recs": [{"uid": f"android-{n}", "ts": time.time(), "source": "geteilt-soundcloud", "engine": "player", "track": song,
+                           "extra": {"engines": ["player"], "links": {"soundcloud": SDP}, "shared": True}} for n in range(2)]}, "Pixel")
+    for r in store.recognitions_by_uid(["android-0", "android-1"]):         # der zweite kommt aus dem Speicher
+        assert r["track"]["genre"] == "Dubstep" and r["track"]["ids"]["soundcloud"] == SDP
+        assert r["extra"]["engines"] == ["player"] and r["extra"]["genre_source"] == "soundcloud"
+        assert phone._rec_out(r)["track"]["ids"]["soundcloud"] == SDP
+    assert outbox.song_entries() == []

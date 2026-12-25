@@ -47,7 +47,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- „Teilen“ aus der Shazam-App -->
+            <!-- „Teilen“ aus Shazam und SoundCloud -->
             <intent-filter android:label="In SH-Tunebridge übernehmen">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
