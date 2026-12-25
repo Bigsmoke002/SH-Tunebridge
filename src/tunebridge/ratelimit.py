@@ -72,12 +72,24 @@ def is_patient() -> bool:
 
 
 def reset_skipped() -> None:
-    _tl.skipped = False
+    _tl.skipped, _tl.lost, _tl.open = False, set(), set()
 
 
 def skipped() -> bool:
     """Wurde seit reset_skipped() in diesem Thread eine Anfrage wegen eines Limits übersprungen?"""
     return bool(getattr(_tl, "skipped", False))
+
+
+def unanswered() -> list[str]:
+    """Welche Dienste gaben seit reset_skipped() in diesem Thread einmal keine brauchbare Antwort – übersprungen, geblockt,
+    gestört, kein Internet? „Nichts gefunden“ ist eine Antwort."""
+    names = getattr(_tl, "lost", set()) | getattr(_tl, "open", set())
+    return [lim.label for name, lim in LIMITS.items() if name in names]
+
+
+def _lose(name: str) -> None:
+    if hasattr(_tl, "lost"):
+        _tl.lost.add(name)
 
 
 
@@ -108,6 +120,7 @@ def _reserve(name: str, max_wait: float) -> float:
                 return d
             if not (pat and d <= pat):
                 _tl.skipped = True
+                _lose(name)
                 if paused:
                     raise LimitReached(name, d, f"{lim.label}: Limit erreicht – Pause noch {round(d)} s")
                 raise LimitReached(name, d, f"{lim.label}: zu viele Anfragen – nächste in {round(d)} s möglich")
@@ -129,6 +142,7 @@ async def wait_async(name: str, max_wait: float = 10.0) -> None:
 def blocked(name: str, retry_after: float | None = None, why: str = "zu viele Anfragen") -> float:
     """Dienst hat geblockt -> Pause setzen. Gibt die Pause in Sekunden zurück."""
     lim = LIMITS[name]
+    _lose(name)
     pause = retry_after if retry_after and 0 < retry_after < 3600 else lim.pause
     with _lock:
         lim.paused_until = max(lim.paused_until, time.time() + pause)
@@ -178,12 +192,16 @@ def retry_after(headers) -> float | None:
 
 
 def httpx_hooks(name: str, max_wait: float = 10.0) -> dict:
-    """event_hooks für einen httpx.Client: vor jeder Anfrage warten, 429 erkennen."""
+    """event_hooks für einen httpx.Client: vor jeder Anfrage warten, 429 erkennen, Unbeantwortetes merken (unanswered)."""
     def before(request):
         wait_sync(name, max_wait)
+        if (waiting := getattr(_tl, "open", None)) is not None:
+            waiting.add(name)
 
     def after(response):
-        if response.status_code == 429:
-            blocked(name, retry_after(response.headers), "HTTP 429")
+        if response.status_code == 429 or (response.status_code == 403 and name == "itunes"):     # Apple sagt es mit 403
+            blocked(name, retry_after(response.headers), f"HTTP {response.status_code}")
+        elif response.status_code < 500 and (waiting := getattr(_tl, "open", None)):
+            waiting.discard(name)
     return {"request": [before], "response": [after]}
 

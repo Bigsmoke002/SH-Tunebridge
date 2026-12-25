@@ -45,6 +45,20 @@ Der Updater installiert nur signierte Versionen.
   bleiben unverändert, ebenso Künstler, die Rock mit Elektronik mischen (Celldweller). Gespeicherte Songs ändern sich
   auch hier erst mit „Neu einordnen“.
 
+- **Neu: Songs mit unsicherem Genre neu nachschlagen** (*Einstellungen › Gelernte Genres*). Von manchen Songs weiß die App
+  nur „Electronic“ oder gar nichts. Der neue Knopf fragt Deezer, Apple, MusicBrainz und Last.fm noch einmal nach ihnen. In
+  einer Stichprobe mit 40 grob eingeordneten Songs bekamen 14 ein genaueres Genre, meist Dubstep, House oder Phonk. Auch
+  Playlist-Songs, die nie nachgeschlagen wurden, bekommen so eins, und Songs, die nur wegen einer gleichnamigen Band unter
+  „Indie“ stehen (Lumen, OSWALD), kommen dort weg. Das dauert rund 8 Sekunden je Song und läuft im Hintergrund, mit
+  Fortschritt und „Abbrechen“; der nächste Klick macht mit dem Rest weiter. Antwortet ein Dienst nicht, wartet die App und
+  versucht es später noch einmal. Songs bleiben in ihren Playlists, von Hand festgelegte Genres bleiben. Videos ohne Musik,
+  die kein Dienst kennt, fragt die App nicht noch einmal ab. Hilft eine KI mit, die Geld kosten kann, steht vor dem Klick
+  dabei, wie viele Fragen sie höchstens bekommt.
+- **Apple wird nach 30 Tagen noch einmal gefragt, wenn es einen Song nicht kannte.** Bisher galt „nicht gefunden“ für immer,
+  auch wenn der Song kurz darauf dort erschien.
+- **Datenschutz-Übersicht ergänzt:** Die Tabelle in den Einstellungen nennt jetzt auch, was an Claude, OpenAI oder Gemini
+  geht, wenn du eine davon benutzt. In DATENSCHUTZ.md stand es schon.
+
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede
   geöffnete Song-Seite den Player des Anbieters und hielt dabei die laufende Hörprobe an. Jetzt hält nur noch ein

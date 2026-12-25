@@ -84,7 +84,7 @@ temporäre Datei vor und wird danach sofort gelöscht. Stille wird gar nicht ers
 |---|---|---|
 | Shazam (Apple) | Fingerabdruck der Aufnahme – **kein hörbares Audio** | nur nach Klick auf „Erkennen“ (im Dauer-Modus bis zum nächsten Klick). Nur wenn du nach „Nichts erkannt“ oder einem unsicheren Treffer auf „Als Slowed/Sped-up suchen“ klickst: bis zu 3 weitere Fingerabdrücke der lokal im Tempo umgerechneten Aufnahme (nie automatisch) |
 | AudD, ACRCloud | Aufnahme-Ausschnitt (Audio) | **nur mit deiner Zustimmung**, getrennt für Desktop und Mikrofon |
-| Deezer, iTunes-Suche, Last.fm, MusicBrainz | Künstler und Titel (ggf. ISRC); zur Genre-Prüfung die Kennung des schon gefundenen Künstlers | nach einer Erkennung, beim Link-Einfügen, Sortieren und automatischen Abgleich (Cover, Hörprobe, Genre, Mikro-Genre) |
+| Deezer, iTunes-Suche, Last.fm, MusicBrainz | Künstler und Titel (ggf. ISRC); zur Genre-Prüfung die Kennung des schon gefundenen Künstlers | nach einer Erkennung, beim Link-Einfügen, Sortieren und automatischen Abgleich (Cover, Hörprobe, Genre, Mikro-Genre); außerdem wenn du unter *Einstellungen › Gelernte Genres* auf „Neu nachschlagen“ klickst – dann für gespeicherte Songs, deren Genre die App nicht sicher weiß. Einträge, die keiner der Dienste kennt (z. B. Videos ohne Musik), werden dabei nicht noch einmal verschickt |
 | Deezer („Mehr vom Künstler“) | Kennung des Songs bzw. Künstlers | beim Öffnen eines Songs |
 | YouTube (Google LLC, USA) / Spotify AB („Ersatz-Hörprobe“, Standard: aus) | Beim Laden des eingebetteten offiziellen Players: IP-Adresse, Geräte-/Browserdaten, ggf. Cookies des Anbieters. Zum Finden des Videos: Titel und Künstler an die offizielle YouTube-Suche (mit deinem eigenen YouTube-Schlüssel bzw. deiner YouTube-Verbindung) bzw. an die Spotify-Suche deiner verbundenen Spotify-App | nur wenn du es je Anbieter erlaubt hast (Einstellungen › Datenschutz) **und** Deezer/Apple keine Hörprobe haben; gefundene Kennungen höchstens 30 Tage lokal gemerkt, beim Widerruf gelöscht. Es gelten die [YouTube-Nutzungsbedingungen](https://www.youtube.com/t/terms), die [Datenschutzerklärung von Google](https://policies.google.com/privacy) bzw. die [Datenschutzhinweise von Spotify](https://www.spotify.com/de/legal/privacy-policy/) |
 | Deezer, Apple (iTunes-Suche, Charts-Feed), MusicBrainz („Entdecken“) | dein Suchbegriff bzw. die Kennung des angetippten Künstlers, Albums oder Genres; zum Zuordnen auf der Künstlerseite der Künstlername | nur während du unter „Entdecken“ suchst oder etwas öffnest, jede Quelle einzeln abschaltbar; Ergebnis höchstens 1 Stunde im Arbeitsspeicher, Suchbegriffe werden nicht gespeichert |
@@ -145,7 +145,7 @@ iTunes ~20/min, Shazam vorsichtig 12/min). Blockt ein Dienst trotzdem, pausiert 
 - **Song-Speicher:** Einmal nachgeschlagene Songs (Genre, Links, Cover- und Hörproben-*Adressen* – keine Bilder
   oder Audiodateien) bleiben lokal gespeichert. Häufig gebrauchte Einträge hält die App zusätzlich im
   Arbeitsspeicher, damit sie schneller ist. Erkennt die App denselben Song wieder, fragt sie Deezer, Last.fm und iTunes nicht
-  erneut (frisch nachgeschlagen wird nach 30 Tagen oder auf „Infos neu laden“).
+  erneut (frisch nachgeschlagen wird nach 30 Tagen, auf „Infos neu laden“ oder auf „Neu nachschlagen“).
 - **Lokale Fingerabdrücke:** Nach einer sicheren Erkennung merkt sich die App Frequenz-Merkmale
   (Hashes) der Aufnahme – kein Ton, daraus lässt sich nichts anhören. Läuft dieselbe Stelle
   wieder, erkennt die App den Song ohne Shazam-Anfrage. Bei einem **unsicheren Treffer** fragt die
@@ -167,7 +167,8 @@ Gesendet werden dann nur Künstler, Titel, Album, Tags und Genre-Ergebnisse, bei
 Kein Ton, keine Konten. Empfänger ist der jeweilige Anbieter (Anthropic, OpenAI, Google); es gelten deren
 Bedingungen und Datenschutzbestimmungen, die Kosten rechnet der Anbieter direkt mit dir ab. Bei kostenlosen
 Gemini-Keys kann Google Eingaben zur Verbesserung seiner Dienste nutzen (laut Google nicht im EWR, UK und der
-Schweiz). Automatische Anfragen nach jeder Erkennung sind bei Cloud-Anbietern standardmäßig aus.
+Schweiz). Automatische Anfragen nach jeder Erkennung sind bei Cloud-Anbietern standardmäßig aus. Schaltest du sie ein,
+fragt die App die KI auch bei „Neu nachschlagen“ (*Gelernte Genres*) nach Songs, zu denen die Dienste nichts Genaues wissen.
 Login-Daten von Abos (ChatGPT, Claude, Gemini) liest die App nie aus. Ist ein **offizielles Programm** des Anbieters
 installiert (Claude Code, Codex CLI, Gemini CLI), kann die App es auf deinen Wunsch starten und ihm die Frage geben –
 das Programm meldet sich selbst an, es gelten dessen Bedingungen; Zustimmung wie bei den API-Keys. Lokale Server

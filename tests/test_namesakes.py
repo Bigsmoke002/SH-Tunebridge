@@ -168,6 +168,7 @@ def test_lookup_checks_the_list_before_sorting_it_out(online):        # noqa: F8
     lumen = {"alternative": 100, "punk rock": 74, "russian rock": 48, "rock": 43, "russian": 20, "alternative rock": 6, "punk": 3}
     track, extra, _ = online("Electronic", lumen, artist_genres=["Pop", "Electro"])
     assert (track.genre, extra["confidence"]) == ("Electronic", 0.2) and "alternative" not in track.tags
+    assert extra["namesake"] and not online("Electronic", {"dubstep": 100})[1]["namesake"]
 
 
 def test_lookup_keeps_tags_of_the_artist(online):        # noqa: F811

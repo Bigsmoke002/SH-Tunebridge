@@ -203,7 +203,9 @@ Eigene Schlüssel trägst du unter *Dienste → Konten* ein (alle auf einmal: *E
   veröffentlichen, melden (standardmäßig aus).
 
 **Genres**
-- *Genres prüfen*: Playlists einordnen lassen und Vorschläge bestätigen/korrigieren; gelernte Genres.
+- *Genres prüfen*: Playlists einordnen lassen und Vorschläge bestätigen/korrigieren.
+- *Gelernte Genres* (Einstellungen): alle gespeicherten Songs *neu einordnen* (offline) oder nur die mit unsicherem Genre
+  online *neu nachschlagen* – im Hintergrund, jederzeit abbrechbar. Songs bleiben in ihren Playlists.
 - *Gemeinschaft* (Einstellungen → Datenschutz): signierte Gemeinschafts-Genre-Datenbank laden (vorausgewählt, abwählbar),
   eigene Einordnungen bzw. Bibliotheks-Genres beitragen (standardmäßig aus).
 

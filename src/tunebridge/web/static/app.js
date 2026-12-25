@@ -4443,7 +4443,58 @@ const Limits = {
 
 /* ---------- Genres: Katalog & Dazulernen */
 const ISSUES_URL = "https://github.com/Bigsmoke002/SH-Tunebridge/issues/new";
+const roughTime = s => s < 90 ? "eine Minute" : s < 5400 ? `${Math.round(s / 60)} Minuten` : `${(Math.round(s / 1800) / 2).toLocaleString("de-DE")} Stunden`;
+
 const Genres = {
+  /* „Neu nachschlagen“: wie viele Songs offen sind, Fortschritt und Ergebnis. Der Auftrag läuft in der App weiter, auch wenn man die Seite verlässt */
+  recheck(box) {
+    const hint = $("#gtReHint", box), btn = $("#gtRecheck", box), note = $("#gtReNote", box), out = $("#gtReBox", box), num = v => v.toLocaleString("de-DE"), list = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} und ${a.at(-1)}`;
+    const have = n => `${nSongs(n)} ${n === 1 ? "hat" : "haben"}`, better = j => j.better ? `${have(j.better)} jetzt ein besseres Genre.` : "";
+    let P = null;
+    const draw = d => {
+      const j = d.job, run = j?.state === "running", src = d.sources;
+      btn.disabled = run || !d.open;
+      hint.textContent = run ? "Läuft im Hintergrund weiter, solange die App offen ist. Fertige Songs sind schon gespeichert"
+        : d.open ? `${have(d.open)} nur ein grobes Genre wie „Electronic“, gar keins oder eins, dem ein Dienst widerspricht. Die App fragt ${list(src)} noch einmal nach Künstler und Titel. Das dauert etwa ${roughTime(d.seconds)}${d.paid ? `. Die KI bekommt dabei bis zu ${num(d.open * 2)} Fragen, das kann bei deinem Anbieter Geld kosten` : ""}`
+        : d.recent ? `${nSongs(d.recent)} ${d.recent === 1 ? "bleibt" : "bleiben"} unsicher. Die Dienste wussten in den letzten 30 Tagen nicht mehr, später lohnt es sich wieder` : "Gerade ist bei keinem Song das Genre unsicher";
+      if (!run) note.textContent = !d.unknown ? "" : d.unknown === 1 ? " Einen weiteren Eintrag kennt kein Dienst. Nach ihm fragt die App nicht noch einmal."
+        : ` Weitere ${num(d.unknown)} Einträge kennt kein Dienst, meist Videos ohne Musik. Nach ihnen fragt die App nicht noch einmal.`;
+      if (run) {
+        if (!P) {
+          out.innerHTML = `<div class="card panel scan"><div class="prog"><div><b>Schlage Genres nach</b><span class="muted num"></span><button class="btn btn--sm btn--ghost">Abbrechen</button></div><i><b></b></i></div><p class="note"></p></div>`;
+          P = { n: $(".num", out), bar: $(".prog > i b", out), now: $(".note", out) };
+          $(".btn", out).onclick = e => { e.currentTarget.disabled = true; api("/api/genres/recheck/cancel", { method: "POST" }).catch(err => toast(err.message, "err")); };
+        }
+        P.n.textContent = j.total ? `${num(j.done)} von ${num(j.total)}` : "";
+        P.bar.classList.toggle("run", !j.total); P.bar.style.width = j.total ? `${j.done / j.total * 100}%` : "";
+        P.now.textContent = [better(j), j.total && `Noch etwa ${roughTime(j.seconds)}.`, j.again ? `${j.silent.length ? `${list(j.silent)} ${j.silent.length === 1 ? "antwortet" : "antworten"} gerade nicht.` : "Das hat gerade nicht geklappt."} Nächster Versuch in ${j.again < 90 ? `${j.again} s` : roughTime(j.again)}.` : j.pausen.length && `Kurze Pause, weil ${j.pausen.map(p => `${p.label} (noch ${p.s} s)`).join(" und ")} darum bittet. Danach geht es von selbst weiter.`].filter(Boolean).join(" ");
+        return;
+      }
+      P = null;
+      if (!j) return;
+      const done = j.state === "done", text = [
+        done && j.total && j.lost === j.total ? "Die Dienste haben gerade nicht geantwortet. Klick später noch einmal."
+          : done ? (j.better ? `Fertig: ${num(j.better)} von ${nSongs(j.total)} ${j.better === 1 ? "hat" : "haben"} jetzt ein besseres Genre.` : "Fertig. Die Dienste wissen zu diesen Songs nicht mehr als vorher.")
+          : j.state === "error" ? j.error : `Abgebrochen nach ${num(j.done)} von ${nSongs(j.total)}. Der nächste Klick macht mit dem Rest weiter.`,
+        !done && better(j), done && j.lost && j.lost < j.total && `${nSongs(j.lost)} ${j.lost === 1 ? "bleibt" : "bleiben"} offen, weil ein Dienst nicht geantwortet hat.`].filter(Boolean).join(" ");
+      out.innerHTML = `<div class="notice">${icon(done ? "check" : "info")}<div>${esc(text)}</div></div>
+        ${j.changes.length ? fold("Was sich geändert hat", j.better > j.changes.length ? `Die ersten ${j.changes.length}` : "", `<div id="gtReL"></div>`, { n: j.better, id: "gtFN" }) : ""}`;
+      hydrateIcons(out);
+      if (j.changes.length) portions($("#gtReL", out), j.changes, c => `<div class="gt-row"><div><b>${esc(c.title)}</b><small>${esc(c.artist)}, ${c.before[0] ? `vorher ${esc(c.before[1] || c.before[0])}` : "vorher ohne Genre"}</small></div>${genreChip(c.genre, c.subgenre)}</div>`, 40);
+    };
+    const tick = async () => {
+      const d = await api("/api/genres/recheck").catch(() => null), was = P;
+      if (!hint.isConnected) return;
+      if (d) draw(d); else if (!P) hint.textContent = "Der Stand lässt sich gerade nicht laden";
+      if (P) setTimeout(tick, 1500); else if (was) refreshMeta();
+    };
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try { await api("/api/genres/recheck", { method: "POST" }); } catch (e) { toast(e.message, "err"); }
+      tick();
+    };
+    tick();
+  },
   async render(box) {
     const d = await api("/api/genres").catch(() => null);
     if (!d || !document.body.contains(box)) return;
@@ -4456,7 +4507,9 @@ const Genres = {
       return `<div class="gt-row" data-tag="${esc(t.tag)}"><div><b>${esc(t.label)}</b><small>${nOf(t.artists, "Künstler", "Künstler")}${top(t.cooc).length ? `, bisher bei ${cooc(t.cooc)}` : ""}</small></div>
       <select class="select select--sm" data-fam aria-label="Hauptgenre für ${esc(t.label)}">${fams.map(f => `<option ${f === best ? "selected" : ""}>${esc(f)}</option>`).join("")}</select>
       <div class="btn-row"><button class="btn btn--sm" data-act="accept">Ist ein Genre</button><button class="btn btn--sm btn--ghost" data-act="reject">Kein Genre</button></div></div>`; };
-    box.innerHTML = `<div class="card opts">${optR("Alle gespeicherten Songs neu einordnen", `Die App kennt ${num(cat.total)} Genres aus freien Katalogen (Wikidata, MusicBrainz) und ${num(d.curated.aliases)} von Hand gepflegte Namen in ${d.curated.families} Familien`, `<button class="btn" id="gtReclass">${icon("repeat")}Neu einordnen</button>`)}</div>
+    box.innerHTML = `<div class="card opts">${optR("Alle gespeicherten Songs neu einordnen", `Die App kennt ${num(cat.total)} Genres aus freien Katalogen (Wikidata, MusicBrainz) und ${num(d.curated.aliases)} von Hand gepflegte Namen in ${d.curated.families} Familien`, `<button class="btn" id="gtReclass">${icon("repeat")}Neu einordnen</button>`)}
+        ${optR("Songs mit unsicherem Genre neu nachschlagen", `<span id="gtReHint">Zähle deine Songs …</span>`, `<button class="btn" id="gtRecheck" disabled>${icon("search")}Neu nachschlagen</button>`)}</div>
+      <p class="note">Beides ändert nur das Genre. Songs bleiben in ihren Playlists, und was du von Hand festgelegt hast, bleibt.<span id="gtReNote"></span></p><div id="gtReBox"></div>
       ${d.learned.length ? fold("Selbst gelernt", "Automatisch übernommen oder von dir zugeordnet", `<div id="gtL"></div>`, { n: d.learned.length, id: "gtFL", open: was.gtFL }) : ""}
       ${d.candidates.length ? fold("In Beobachtung", `Von selbst übernimmt die App nur, was ${d.ai ? "die KI für ein Genre hält" : "nach einem Genre klingt"} und bei ${d.min_artists} Künstlern zum selben Hauptgenre passt. Über den Rest entscheidest du`, `<div id="gtC"></div>`, { n: d.candidates.length, id: "gtFC", open: was.gtFC })
         : `<p class="note">Noch keine unbekannten Tags beobachtet. Haben Songs Tags, die kein bekanntes Genre sind, stehen sie hier.</p>`}
@@ -4465,6 +4518,7 @@ const Genres = {
     if (d.learned.length) portions($("#gtL", box), d.learned, learned, n1);
     if (d.candidates.length) portions($("#gtC", box), d.candidates, cand, n2);
     main.scrollTop = y;
+    this.recheck(box);
     const send = async body => { try { await api("/api/genres/term", { method: "POST", body }); } catch (e) { return toast(e.message, "err"); } this.render(box); };
     $("#gtReclass", box).onclick = async e => {
       const b = e.currentTarget; b.disabled = true;
@@ -5118,7 +5172,7 @@ const Privacy = {
     const flow = [
       ["Shazam", "Fingerabdruck der Aufnahme, kein hörbares Audio („Als Slowed/Sped-up suchen“ per Knopf: bis zu 3 weitere)", "Nur nach Klick auf „Erkennen“"],
       [raw, "Aufnahme-Ausschnitt (Audio)", "Nur mit deiner Zustimmung, siehe Schalter oben"],
-      ["Deezer, iTunes-Suche, Last.fm, MusicBrainz", "Künstler und Titel (für Cover, Hörprobe, Genre, Mikro-Genre)", "Nach einer Erkennung, beim Sortieren und beim Einlesen von Links und Dateien"],
+      ["Deezer, iTunes-Suche, Last.fm, MusicBrainz", "Künstler und Titel (für Cover, Hörprobe, Genre, Mikro-Genre)", "Nach einer Erkennung, beim Sortieren, beim Einlesen von Links und Dateien und wenn du unter „Gelernte Genres“ auf „Neu nachschlagen“ klickst"],
       ["Spotify, TIDAL, Deezer, Last.fm, YouTube, SoundCloud", "Abruf deiner Playlists und Likes, bei Spotify und TIDAL auf Wunsch neue Playlists anlegen", "Unter „Meine Musik“ und „Dienste“ und beim automatischen Abgleich (nur verbundene Dienste)"],
       ["Google (YouTube), SoundCloud", "Anmeldung über deine eigene App, das Zugangszeichen bleibt auf diesem Rechner", "Nur wenn du die Anmeldung einrichtest"],
       ["Deezer („Mehr vom Künstler“)", "Kennung des geprüften Songs und seines Künstlers", "Beim Öffnen eines Songs"],
@@ -5139,6 +5193,7 @@ const Privacy = {
       ["GitHub", "Deine IP-Adresse", "Update-Prüfung stündlich"],
       ["Hugging Face, GitHub", "Deine IP-Adresse", "Einmalig beim Herunterladen eines KI-Modells"],
       ["KI auf diesem PC", "Nichts, läuft komplett auf deinem Rechner", ""],
+      ["Claude, OpenAI, Gemini (KI)", "Künstler, Titel, Album, Tags und Genre-Ergebnisse, kein Ton", "Nur mit eigenem Zugang und deiner Zustimmung: nach Klick auf „KI-Analyse“ und, wenn du es einschaltest, nach einer Erkennung, beim Sortieren und bei „Neu nachschlagen“"],
       ["Debug-Protokoll", "Nichts, nur lokal. Den Bericht verschickst du selbst", "Standardmäßig aus"],
       ["Song-Speicher und Fingerabdrücke", "Nichts. Bekannte Songs werden lokal wiedererkannt, das spart Anfragen", ""],
       ["Liste „Nicht erkannt“", c.local.misses ? "Nur lokal gespeichert" : "Abgeschaltet", ""],
@@ -6566,7 +6621,7 @@ const SETTINGS_INDEX = [
   ["ki", "Beim Sortieren mitprüfen", "ki sortieren prüfen"],
   ["llm", "KI auf diesem PC", "lokales llm llama.cpp modell server gemma grafikkarte"],
   ["genres", "Genre-Quellen", "genre quellen last.fm musicbrainz deezer apple"],
-  ["gelernt", "Gelernte Genres", "genres lernen tags beobachtung"],
+  ["gelernt", "Gelernte Genres", "genres lernen tags beobachtung neu einordnen nachschlagen unsicher"],
   ["anzeige", "Anzeige im Kreis", "visualisierung spektrum pegel kreis"],
   ["erkenner", "Shazam", "shazam erkennung"],
   ["erkenner", "AudD", "weitere erkennungsdienste zweite erkennung schlüssel"],

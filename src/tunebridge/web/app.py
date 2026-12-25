@@ -454,14 +454,12 @@ async def recognition_verdict(rid: int, req: VerdictReq):
 @app.post("/api/recognition/{rid}/refresh")
 async def recognition_refresh(rid: int):
     """„Neu laden“: Genre/Cover/Links des Songs frisch online nachschlagen."""
-    from ..recognize.engines import Recognition
+    from .. import songcache
     got = store.get_recognition(rid)
     if not got:
         raise HTTPException(404)
     t, old = got
-    rec = Recognition(engine="speicher", title=t.title, artists=t.artists, album=t.album, isrc=t.isrc,
-                      cover=old.get("cover"), preview_url=old.get("preview_url"), links=old.get("links") or {},
-                      label=old.get("label"), year=old.get("year"), duration_ms=t.duration_ms, speed=old.get("speed"))
+    rec = songcache.as_recognition(t, old)
     track, extra = await asyncio.to_thread(enrich, rec, True)
     for k in ("engines", "agreement", "alternatives", "version", "speed"):
         if k in old:
@@ -1947,6 +1945,26 @@ def genres_term(req: TermReq):
 def genres_reclassify():
     from ..genres import learn
     return learn.reclassify()
+
+
+@app.get("/api/genres/recheck")
+def genres_recheck():
+    """„Neu nachschlagen“: wie viele Songs offen sind bzw. wie weit der Auftrag ist. Fragt selbst nichts nach."""
+    from ..genres import recheck
+    return recheck.status()
+
+
+@app.post("/api/genres/recheck")
+def genres_recheck_start():
+    from ..genres import recheck
+    return recheck.start()
+
+
+@app.post("/api/genres/recheck/cancel")
+def genres_recheck_cancel():
+    from ..genres import recheck
+    recheck.cancel()
+    return {"ok": True}
 
 
 @app.get("/api/ratelimit")

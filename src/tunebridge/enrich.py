@@ -261,17 +261,26 @@ def enrich(rec: Recognition, fresh: bool = False) -> tuple[Track, dict]:
             hit[1]["ai"] = aidetect.check(*hit)
             _known(*hit)
             return hit
-    ratelimit.reset_skipped()
-    track, extra = _enrich_online(rec)
-    extra["ai"] = aidetect.check(track, extra)
-    if ratelimit.skipped():
-        extra["incomplete"] = True                 # wegen Limit nicht alles gefragt -> nicht speichern
+    track, extra = look_up(rec)
+    extra.pop("namesake", None)
     if use_cache and not extra.get("incomplete"):
         try:
             songcache.save(rec, track, extra)      # gespeichert wird das eigene Ergebnis der App
         except Exception as e:
             dbg.error("speicher", "Song konnte nicht gespeichert werden", e)
     _known(track, extra)
+    return track, extra
+
+
+def look_up(rec: Recognition, **how) -> tuple[Track, dict]:
+    """Online nachschlagen, ohne etwas zu speichern (how: siehe _enrich_online). extra["incomplete"]: wegen eines Limits wurde
+    nicht alles gefragt, extra["namesake"]: Tags einer gleichnamigen Band wurden verworfen."""
+    from . import aidetect, ratelimit
+    ratelimit.reset_skipped()
+    track, extra = _enrich_online(rec, **how)
+    extra["ai"] = aidetect.check(track, extra)
+    if ratelimit.skipped():
+        extra["incomplete"] = True                 # -> nicht speichern
     return track, extra
 
 
@@ -286,7 +295,9 @@ def _known(track: Track, extra: dict) -> None:
         dbg.error("genre", "Genre-Datenbank nicht nutzbar", e)
 
 
-def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
+def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
+    """retry: Schweigt ein Dienst, kommt der Song noch einmal dran. Die KI soll bis dahin nicht umsonst raten – sie kann Geld kosten."""
+    from . import ratelimit
     from .versions import credited, look_up_acts, speed_label, split_version
 
     _, _, version = split_version(rec.title, rec.artists)
@@ -305,7 +316,7 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
     steps: list[str] = []
     tags: dict[str, float] = {}
     lf = None
-    track_tags = 0
+    track_tags, namesake = 0, False
     if config.opt("LASTFM_API_KEY"):
         from .genres.sources.lastfm import LastFM, lookup_track
         lf = LastFM()
@@ -406,6 +417,7 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
                         continue
                     tags[k] = max(tags.get(k, 0), v * 0.5)
             if band:
+                namesake = True
                 steps.append(f"Künstler-Tags verworfen (gleichnamige Band? Der Dienst sagt {hint}): {', '.join(band[:8])}")
             if dropped:
                 steps.append(f"Künstler-Tags verworfen (Namensvetter? passen nicht zu {', '.join(dict.fromkeys(x for x in [hint, *art_g[:2]] if x))}): "
@@ -446,11 +458,12 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
     # Sie bekommt die Tags mit und darf nichts überschreiben, wofür es eindeutige Tags gibt.
     # Ganz ohne Hinweise (keine Tags, Song bei Deezer unbekannt) fragen wir die KI gar nicht – sie würde raten.
     evidence = bool(tags) or bool(dz.get("id"))
-    if evidence and (not track.genre or track.genre not in TAXONOMY or c.confidence <= 0.2) and (g := llm_genre(track)):
+    ask_ai = not (retry and ratelimit.unanswered())
+    if ask_ai and evidence and (not track.genre or track.genre not in TAXONOMY or c.confidence <= 0.2) and (g := llm_genre(track)):
         track.genre, track.subgenre, source = g, None, "llm_genre"
         c.confidence = 0.3
         steps.append(f"LLM -> {g}")
-    if track.genre and not track.subgenre and track.genre in TAXONOMY and (sub := llm_subgenre(track, track.genre)):
+    if ask_ai and track.genre and not track.subgenre and track.genre in TAXONOMY and (sub := llm_subgenre(track, track.genre)):
         track.subgenre, source = sub, ("llm" if source == "tags" else source)
 
     # unbekannte Tags merken -> daraus lernt die App neue Genres (nur lokal)
@@ -478,7 +491,7 @@ def _enrich_online(rec: Recognition) -> tuple[Track, dict]:
         "links": {**rec.links, **({"deezer": dz["link"]} if dz.get("link") else {})},
         "confidence": c.confidence, "genre_source": source, "genre_hint": hint,
         "label": rec.label, "year": rec.year,
-        "version": version, "speed": rec.speed,
+        "version": version, "speed": rec.speed, "namesake": namesake,
     }
     track.cover, track.preview_url = extra["cover"], extra["preview_url"]
     return track, extra

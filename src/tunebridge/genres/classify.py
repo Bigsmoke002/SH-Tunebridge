@@ -167,6 +167,13 @@ def _band_kind(key: str) -> str | None:
     return "mixed" if _HYBRIDS & {key, normalize(sub or ""), normalize(niche or "")} else "hard"
 
 
+def contradicted(genre: str | None, hint: str | None) -> bool:
+    """Band-Genre, obwohl der Dienst den Song ganz woanders führt? OSWALD steht bei Apple unter „Dance“; „Indie“ kam von einer
+    Folk-Band gleichen Namens. Es kann aber auch stimmen (Celldweller, Vallis Alps)."""
+    family = _family(hint)
+    return genre in _BAND and bool(family) and not family & _BAND
+
+
 def _is_namesake(tags: dict[str, float], hint: str | None) -> bool:
     """Gehören die Rock- und Indie-Tags einer Band, die nur so heißt wie der Künstler?
 

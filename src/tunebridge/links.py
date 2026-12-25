@@ -35,6 +35,7 @@ PLATFORMS = [
 _ALIASES = {"apple": "applemusic", "itunes": "applemusic", "apple music": "applemusic", "youtube music": "youtubemusic"}
 
 
+_NOT_FOUND = 30 * 86400      # „kennt Apple nicht“ gilt so lange – neue Songs kommen dort oft erst später an
 _itunes_http = httpx.Client(timeout=8, event_hooks=ratelimit.httpx_hooks("itunes", max_wait=2))
 
 
@@ -47,8 +48,7 @@ def itunes_song(t: Track) -> dict | None:
     """Song bei der freien iTunes-Suche (1 Aufruf, danach gecacht) -> {"url", "genre"} oder None.
     Das Genre ist Apples eigene Einordnung des Songs (z. B. „Dubstep“) – dieselbe, die Shazam mitliefert."""
     key = store.track_key(t)
-    cached = store.cache_get("itunes_song", key)
-    if cached is not None:
+    if (cached := store.cache_get("itunes_song", key)) or store.cache_get("itunes_song", key, max_age=_NOT_FOUND) is not None:
         return cached or None
     hit: dict = {}
     try:

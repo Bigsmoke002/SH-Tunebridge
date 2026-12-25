@@ -426,10 +426,17 @@ def update_recognition(rid: int, track: dict, extra: dict) -> None:
                   (json.dumps(track, ensure_ascii=False), json.dumps(extra, ensure_ascii=False), rid))
 
 
-def all_entries() -> list[dict]:
+def all_entries(after: int = 0) -> list[dict]:
+    """Alle Playlist-Einträge; after = nur die mit größerer Nummer (seitdem dazugekommen)."""
     with _conn() as c:
-        rows = c.execute("SELECT id, track FROM entries").fetchall()
+        rows = c.execute("SELECT id, track FROM entries WHERE id > ?", (after,)).fetchall()
     return [{"id": r["id"], "track": json.loads(r["track"])} for r in rows]
+
+
+def get_entry(eid: int) -> dict | None:
+    with _conn() as c:
+        r = c.execute("SELECT track FROM entries WHERE id=?", (eid,)).fetchone()
+    return json.loads(r["track"]) if r else None
 
 
 def update_entry(eid: int, track: dict) -> None:
@@ -602,14 +609,15 @@ def find_track(key: str) -> Track | None:
 
 
 # ------------------------------------------------------------ Song-Speicher
-def song_get(keys: list[str]) -> tuple[dict, dict, float] | None:
+def song_get(keys: list[str], used: bool = True) -> tuple[dict, dict, float] | None:
+    """-> (Song, Zusatzangaben, wann zuletzt nachgeschlagen). used=False: nur nachsehen, zählt nicht als Nutzung."""
     keys = [k for k in keys if k]
     if not keys:
         return None
     with _conn() as c:
         r = c.execute(f"SELECT track, extra, ts FROM songs WHERE key IN ({','.join('?' * len(keys))}) "
                       "ORDER BY ts DESC LIMIT 1", keys).fetchone()
-        if r:
+        if r and used:
             c.execute(f"UPDATE songs SET used=?, hits=hits+1 WHERE key IN ({','.join('?' * len(keys))})",
                       [time.time(), *keys])
     return (json.loads(r["track"]), json.loads(r["extra"]), r["ts"]) if r else None
@@ -628,6 +636,24 @@ def song_origins() -> dict[str, dict]:
     with _conn() as c:
         rows = c.execute("SELECT key, json_extract(extra,'$.genre_source') s, json_extract(extra,'$.genre_hint') h FROM songs").fetchall()
     return {r["key"]: {"genre_source": r["s"], "genre_hint": r["h"]} for r in rows}
+
+
+def song_states():
+    """Was „Neu nachschlagen“ (genres/recheck.py) von jedem gespeicherten Song wissen muss, einer nach dem anderen:
+    (Schlüssel, Song ohne Anzeige-Angaben, Genre der Dienste, Herkunft, wann zuletzt nachgeschlagen)."""
+    with _conn() as c:
+        for r in c.execute("SELECT key, ts, json_extract(track,'$.title') title, json_extract(track,'$.artists') artists, "
+                           "json_extract(track,'$.isrc') isrc, json_extract(track,'$.genre') genre, json_extract(track,'$.ids') ids, "
+                           "json_extract(track,'$.tags') tags, json_extract(extra,'$.genre_hint') hint, "
+                           "json_extract(extra,'$.genre_source') source FROM songs"):
+            yield (r["key"], Track(title=r["title"] or "", artists=json.loads(r["artists"] or "[]"), isrc=r["isrc"], genre=r["genre"],
+                                   ids=json.loads(r["ids"] or "{}"), tags=json.loads(r["tags"] or "{}")), r["hint"], r["source"], r["ts"])
+
+
+def song_checked(keys: list[str]) -> None:
+    """Nachgeschlagen, aber nichts Besseres gefunden: Der Song bleibt, wie er ist – nur das Datum der Abfrage ist neu."""
+    with _conn() as c:
+        c.execute(f"UPDATE songs SET ts=? WHERE key IN ({','.join('?' * len(keys))})", [time.time(), *keys])
 
 
 def tagged_songs():

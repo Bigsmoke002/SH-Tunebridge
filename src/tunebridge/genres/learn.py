@@ -38,6 +38,7 @@ MIN_WEIGHT = 5.0         # schwächere Tags zählen nicht (Last.fm: 0..100)
 MAX_SONGS = 30
 
 _lock = threading.Lock()
+LIBRARY = threading.RLock()   # „Neu einordnen“ und „Neu nachschlagen“ (recheck.py) schreiben nie gleichzeitig in die Bibliothek
 _busy: set[str] = set()
 
 # ------------------------------------------------------------------ Was ist kein Genre?
@@ -388,6 +389,11 @@ def reclassify(only_tag: str | None = None) -> dict:
     Playlist-Einträge ohne eigene Tags – die stehen im Song-Speicher – und den Song-Speicher selbst, und er entfernt
     Nischen, die keine mehr sind („Texas“). Nach dem Dazulernen (only_tag) bleibt all das, wie es ist: Die Bibliothek
     wird nur auf Knopfdruck neu eingeordnet."""
+    with LIBRARY:
+        return _reclassify(only_tag)
+
+
+def _reclassify(only_tag: str | None) -> dict:
     from .. import debuglog as dbg
     from .. import genredb, store
     from .classify import known_niche
