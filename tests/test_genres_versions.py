@@ -1,7 +1,12 @@
 """Genre-Erkennung (Breakcore & Co.), Slowed-/Sped-up-Erkennung."""
 from types import SimpleNamespace
 
+import pytest
+
+from tunebridge.enrich import title_tags
 from tunebridge.genres import classify
+from tunebridge.genres.classify import known_tag
+from tunebridge.models import Track
 from tunebridge.recognize import variants
 from tunebridge.recognize.engines import Recognition
 from tunebridge.versions import main_artist, speed_label, split_version
@@ -38,6 +43,34 @@ def test_split_version():
     assert split_version("Reverb Love", ["X"])[2] is None
     assert main_artist("trapeia/entris") == "trapeia" and main_artist("Antent & TRE FLIP") == "Antent"
     assert speed_label(0.85) == "Slowed (~85 % Tempo)"
+
+
+# Echte Tags von Ogryzek – GLORY und Willix – Shutdown Sequence
+GLORY = {"electronic": 60.0, "polish": 50.0, "phonk": 12.5, "one good track": 8.5, "brazilian phonk": 8.5}
+SHUTDOWN = {"electronic": 60.0, "dance": 50.0, "hardwave": 33.0, "france": 33.0, "trance": 4.0, "instrumental": 4.0, "ambient": 4.0}
+
+
+@pytest.mark.parametrize("title,tags,expected", [
+    ("Glory (Ultra Slowed)", GLORY, ("Phonk", "Brazilian Phonk")),
+    ("Shutdown Sequence (Ultra Slowed)", SHUTDOWN, ("Trap / Future Bass", "Wave"))])
+def test_ultra_slowed_keeps_the_genre(title, tags, expected):
+    """Beide galten als Punk: Vom Zusatz blieb „Ultra“ übrig, und so heißt im Katalog ein Punk-Stil aus den Niederlanden."""
+    for t in ({**tags, **title_tags(Track(title, ["Jemand"]))}, {"ultra": 80.0, **tags}):       # neu / so schon gespeichert
+        c = classify(t, "Electronic")
+        assert (c.genre, c.subgenre) == expected and "ultra" not in c.matched
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("Glory (Ultra Slowed)", {}), ("Glory [ULTRA SLOWED + REVERB]", {}), ("Glory - Ultra Slowed", {}), ("Glory (Super Slowed)", {}),
+    ("Glory (Ultra Sped Up)", {}), ("Worth Nothing (Phonk, Ultra Slowed)", {"phonk": 80.0})])
+def test_tempo_in_the_title_is_no_genre(title, expected):
+    assert title_tags(Track(title, ["Ogryzek"])) == expected
+
+
+def test_ultra_is_no_genre_as_a_tag_either():
+    assert classify({"ultra": 60, "live at ultra": 40}).genre is None and known_tag("ultra")     # Festival, Label
+    assert classify({"ultra": 60, "dubstep": 20}).genre == "Dubstep"
+    assert classify({"ultra metal": 40}).genre == "Rock / Metal"
 
 
 def test_variant_search_only_when_suspicious():

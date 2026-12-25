@@ -254,4 +254,5 @@ IGNORED_TAGS = {
     "slowed", "slowed and reverb", "slowed reverb", "reverb", "sped up", "nightcore", "daycore", "remix",
     "instrumental", "russian", "russia", "usa", "uk", "german", "japanese", "electro",
     "urban", "urban contemporary",        # ein Radioformat
+    "ultra",                              # „(Ultra Slowed)“, ein Festival, ein Label
 }

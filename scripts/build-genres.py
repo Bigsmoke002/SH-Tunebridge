@@ -78,7 +78,8 @@ OVERRIDE = {
 }
 # keine Anzeige / kein Abgleich (anstößige oder nichtssagende Bezeichnungen)
 # „Urban contemporary“ ist ein Radioformat; mit seinem Zweitnamen „Hip-Hop/Rap“ stand es als Nische an fast jedem Rap-Song
-SKIP_LABELS = {"lolicore", "music", "song", "instrumental", "remix", "cover version", "urban contemporary"}
+# „Ultra“ (Post-Punk aus den Niederlanden, um 1980) meint fast immer etwas anderes: „(Ultra Slowed)“, das Festival, das Label
+SKIP_LABELS = {"lolicore", "music", "song", "instrumental", "remix", "cover version", "urban contemporary", "ultra"}
 
 _SMALL = {"and", "n", "of", "the", "in", "a", "de", "la", "do", "da", "du", "y", "e", "con", "à"}
 

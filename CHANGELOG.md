@@ -44,7 +44,9 @@ Der Updater installiert nur signierte Versionen.
   Punk oder J-Rock, zählen diese Tags nicht mehr. Bands, die der Dienst selbst unter Rock, Alternative oder Pop führt,
   bleiben unverändert, ebenso Künstler, die Rock mit Elektronik mischen (Celldweller). Gespeicherte Songs ändern sich
   auch hier erst mit „Neu einordnen“.
-
+- **„(Ultra Slowed)“-Songs gelten nicht mehr als Punk** (Ogryzek – Glory, Willix – Shutdown Sequence). Vom Zusatz im Titel
+  blieb „Ultra“ übrig, und so heißt im Genre-Katalog ein Punk-Stil aus den Niederlanden. Das Wort zählt jetzt wie „Slowed“
+  nicht mehr als Genre, auch nicht als Tag. Gespeicherte Songs ändern sich auch hier erst mit „Neu einordnen“.
 - **Neu: Songs mit unsicherem Genre neu nachschlagen** (*Einstellungen › Gelernte Genres*). Von manchen Songs weiß die App
   nur „Electronic“ oder gar nichts. Der neue Knopf fragt Deezer, Apple, MusicBrainz und Last.fm noch einmal nach ihnen. In
   einer Stichprobe mit 40 grob eingeordneten Songs bekamen 14 ein genaueres Genre, meist Dubstep, House oder Phonk. Auch

@@ -302,6 +302,16 @@ def test_button_removes_the_radio_format():
     assert learn.reclassify()["changed"] == 0
 
 
+def test_button_corrects_ultra_slowed_songs():
+    title, tags = "Glory (Ultra Slowed)", {"ultra": 80.0, "electronic": 60.0, "polish": 50.0, "phonk": 12.5, "brazilian phonk": 8.5}
+    _song("Ogryzek", title, tags, "Rock / Metal", "Punk Music", "Ultra")
+    _playlist(Track(title, ["Ogryzek"], genre="Rock / Metal", subgenre="Punk Music", niche="Ultra"))
+    learn.upgrade()
+    assert _genres() == [("Rock / Metal", "Punk Music", "Ultra")]                       # ohne Klick bleibt alles
+    assert learn.reclassify()["changed"] == 1 and _genres() == [("Phonk", "Brazilian Phonk", None)]
+    assert learn.reclassify()["changed"] == 0
+
+
 def test_niche_the_user_confirmed_stays():
     learn.set_term("texas", "accept", "Dubstep")
     _playlist(Track("Eins", ["Riot Ten"], genre="Dubstep", niche="Texas"))
