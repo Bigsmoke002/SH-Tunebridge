@@ -3,7 +3,7 @@
 Alle Versionen sind mit dem Release-Schlüssel signiert (siehe `src/tunebridge/release_signers`).
 Der Updater installiert nur signierte Versionen.
 
-## Unveröffentlicht (0.15.1)
+## 0.15.1 – 2026-12-25
 - **Android: Das Mikrofon geht nicht mehr von selbst an.** Hattest du das Erkennen über Schnellkachel, Widget oder
   Kurzbefehl gestartet und Android die App später im Hintergrund beendet, etwa für ein Update, dann hörte sie beim
   nächsten Öffnen sofort wieder zu, ohne dass du getippt hast. Das betraf alle Versionen der Handy-App seit 0.11.0. Jetzt
