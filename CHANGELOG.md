@@ -138,6 +138,9 @@ Der Updater installiert nur signierte Versionen.
   und wähle SH-Tunebridge: Titel, Künstler und der direkte Link landen im Verlauf, das Genre ergänzt der PC beim
   Abgleich. Findet das Erkennen nichts, weist die App darauf hin. Teilst du einen Link, bevor du die
   Datenschutz-Hinweise bestätigt hast, fragt die App jetzt erst danach nach.
+- **Android: Keine Schrift mehr von Google.** Beim ersten Start lud eine eingebaute Bibliothek über die Google-Dienste
+  des Handys eine Emoji-Schrift (etwa 3 MB), noch vor der Zustimmung und ohne Hinweis. Google sah dabei die IP-Adresse.
+  Das ist abgeschaltet, Emojis kommen jetzt aus der Schrift des Systems.
 - **Android: Die Aufnahme endet mit einer Meldung,** wenn das Mikrofon oder die Freigabe mittendrin wegfällt. Bisher
   lief sie endlos weiter.
 - **Android: Mix und Set-Planer überstehen kurze Funklöcher.** Antwortet der PC kurz nicht, fragt das Handy weiter nach

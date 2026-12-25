@@ -1,6 +1,8 @@
 package de.bs002.tunebridge
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.TextView
 import androidx.navigation.NavHostController
@@ -26,10 +28,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
-/** Widget und Navigation mit der echten App (Robolectric). */
+/** Start, Widget und Navigation mit der echten App (Robolectric). */
 @RunWith(RobolectricTestRunner::class)
 class ScreensTest {
     private val app = RuntimeEnvironment.getApplication() as App
+
+    /** Eine Bibliothek lädt sonst schon beim ersten Start, also vor der Zustimmung, die Emoji-Schrift von Google. */
+    @Test
+    fun noLibraryLoadsTheEmojiFontFromGoogle() {
+        val startup = app.packageManager.getProviderInfo(ComponentName(app, "androidx.startup.InitializationProvider"), PackageManager.GET_META_DATA)
+        val started = startup.metaData.keySet().toList()
+        assertTrue("$started", started.any { "ProcessLifecycle" in it } && started.none { "emoji" in it.lowercase() })
+    }
 
     @Test
     fun widgetKnowsTheLastSongRightAfterARestart() {
