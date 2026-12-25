@@ -45,12 +45,12 @@ jobs:
       - run: uv sync --frozen --extra desktop
       - name: Programm bauen (PyInstaller)
         run: uv run --with "pyinstaller>=6.16" --with pillow pyinstaller --noconfirm packaging/pyinstaller/sh-tunebridge.spec
-      - name: Rauchtest
+      - name: Rauchtest (das Fenster muss aufgehen – es ist die einzige Oberfläche)
         shell: bash
         run: |
           if [ "${{ matrix.target }}" = windows ]; then EXE=dist/SH-Tunebridge/SH-Tunebridge.exe
           else EXE=dist/SH-Tunebridge.app/Contents/MacOS/SH-Tunebridge; fi
-          uv run python scripts/smoke_frozen.py "$EXE"
+          uv run python scripts/smoke_frozen.py "$EXE" --require-window
       - name: Windows-Installer bauen und testen (still installieren, Fenster muss aufgehen, deinstallieren)
         if: matrix.target == 'windows'
         shell: pwsh

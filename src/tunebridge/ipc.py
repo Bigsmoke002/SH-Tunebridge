@@ -21,6 +21,7 @@ from . import config, osutil
 
 FAMILY = "AF_PIPE" if osutil.WINDOWS else "AF_UNIX"
 MAX = 64 * 1024 * 1024
+MAX_PATH = 103          # so lang darf der Pfad eines Unix-Sockets unter macOS höchstens sein (Linux: 107)
 
 
 class NotRunning(RuntimeError):
@@ -35,14 +36,24 @@ def address() -> str:
     tag = hashlib.sha256(str(config.DATA.resolve()).encode()).hexdigest()[:16]
     if osutil.WINDOWS:
         return rf"\\.\pipe\sh-tunebridge-{tag}"
+    name = f"sh-tunebridge-{tag}.sock"
+
+    def fits(folder: str) -> bool:
+        return len(os.fsencode(os.path.join(folder, name))) <= MAX_PATH
+
     base = os.environ.get("XDG_RUNTIME_DIR") or ""
-    if not (base and os.path.isdir(base) and os.access(base, os.W_OK)):
-        base = os.path.join(tempfile.gettempdir(), f"sh-tunebridge-{os.getuid()}")
+    if not (base and os.path.isdir(base) and os.access(base, os.W_OK) and fits(base)):
+        # Der eigene Temp-Ordner ist unter macOS schon 48 Zeichen lang: Mit einer langen Benutzernummer (Firmen-Macs)
+        # passt der Pfad nicht mehr, und die App bekäme keine Verbindung. Dann der kurze Weg über /tmp.
+        own = f"sh-tunebridge-{os.getuid()}"
+        base = os.path.join(tempfile.gettempdir(), own)
+        if not fits(base):
+            base = os.path.join("/tmp", own)
         os.makedirs(base, mode=0o700, exist_ok=True)
-        if os.stat(base).st_uid != os.getuid():   # fremder Ordner unter unserem Namen: nicht benutzen
+        if os.lstat(base).st_uid != os.getuid():  # fremder Ordner oder Verweis unter unserem Namen: nicht benutzen
             raise OSError(f"{base} gehört einem anderen Benutzer")
         os.chmod(base, 0o700)
-    return os.path.join(base, f"sh-tunebridge-{tag}.sock")
+    return os.path.join(base, name)
 
 
 def _key(create: bool = False) -> bytes:

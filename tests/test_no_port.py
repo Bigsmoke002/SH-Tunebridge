@@ -1,4 +1,5 @@
 """Die App läuft ohne Server und ohne Port: Fenster, Begleiter und Anmelde-Rückleitung sprechen direkt mit der App-Logik."""
+import contextlib
 import json
 import socket
 import threading
@@ -145,6 +146,27 @@ def test_ipc_needs_key(link, monkeypatch):
     with pytest.raises((AuthenticationError, EOFError, OSError)):
         Client(ipc.address(), ipc.FAMILY, authkey=b"falsch" * 6)
     assert ipc.request("/api/companion")["boot"]           # App nimmt danach weiter Verbindungen an
+
+
+@pytest.mark.skipif(ipc.FAMILY != "AF_UNIX", reason="Windows nutzt benannte Pipes")
+def test_ipc_long_folders(core, monkeypatch, tmp_path):
+    """macOS erlaubt für einen Unix-Socket nur 103 Zeichen – lange Ordner dürfen die Verbindung nicht verhindern."""
+    monkeypatch.delenv("TUNEBRIDGE_IPC", raising=False)
+    deep = tmp_path / ("x" * 60) / ("y" * 60)
+    deep.mkdir(parents=True)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(deep))
+    monkeypatch.setattr(ipc.tempfile, "gettempdir", lambda: str(deep))
+    addr = ipc.address()
+    assert len(addr.encode()) <= ipc.MAX_PATH and addr == ipc.address()        # Begleiter und zweiter Start: dieselbe
+    folder = ipc.os.path.dirname(addr)
+    assert ipc.os.stat(folder).st_mode & 0o777 == 0o700                        # nur für den eigenen Benutzer
+    try:
+        assert ipc.serve(core) == addr
+        assert ipc.request("/api/companion")["boot"]
+    finally:
+        ipc.close()
+        with contextlib.suppress(OSError):                                     # nicht leer: gehört der echten App
+            ipc.os.rmdir(folder)
 
 
 def test_ipc_not_running(monkeypatch, tmp_path):
