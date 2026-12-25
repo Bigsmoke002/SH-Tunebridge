@@ -323,11 +323,12 @@ Die Android-App von SH-Tunebridge erkennt Songs selbst und gleicht auf Wunsch mi
 - **Kamera** – nur beim Koppeln mit dem PC (Mehr › Mit PC koppeln), um den QR-Code zu lesen. Bilder werden nicht gespeichert.
 - **Vordergrund-Dienst „Bildschirm teilen“ + Benachrichtigungen** – nur für „Handy-Ton“: Statt des Mikrofons hört die
   App direkt, was auf dem Handy abgespielt wird (Android-Funktion AudioPlaybackCapture). Android fragt dafür jedes Mal
-  im System-Dialog nach; vorher erklärt ein Hinweis, was passiert. Genutzt wird nur der Ton (Medien und Spiele),
-  kein Bild; Telefonate gibt Android nie heraus, und Apps, die das Mithören sperren (z. B. Kopierschutz), bleiben
-  gesperrt – das wird nicht umgangen. Gehört wird wie beim Mikrofon nur nach dem Tippen, nur im Arbeitsspeicher; an
-  Shazam geht nur der Fingerabdruck. Solange die Freigabe besteht, läuft ein Dienst mit Benachrichtigung („Beenden“);
-  nach 15 Minuten ohne Erkennen endet sie von selbst.
+  im System-Dialog nach; vorher erklärt ein Hinweis, was passiert. Genutzt wird nur der Ton (Medien und Spiele, von
+  allen Apps, die gerade etwas abspielen), kein Bild; Telefonate gibt Android nie heraus, und Apps, die das Mithören
+  sperren (z. B. SoundCloud oder wegen Kopierschutz), bleiben gesperrt – das wird nicht umgangen. Kommt nichts an, sieht
+  die App nur nach, ob überhaupt Musik läuft, nicht in welcher App. Gehört wird wie beim Mikrofon nur nach dem Tippen,
+  nur im Arbeitsspeicher; an Shazam geht nur der Fingerabdruck. Solange die Freigabe besteht, läuft ein Dienst mit
+  Benachrichtigung („Beenden“); nach 15 Minuten ohne Erkennen endet sie von selbst.
 - **Vordergrund-Dienst „Medienwiedergabe“** – nur solange der Hörproben-Player etwas in der Warteschlange hat: Steuerung
   in der Benachrichtigung, auf dem Sperrbildschirm und über Kopfhörer-/Auto-Tasten (Android-Mediensitzung). Titel,
   Künstler und Cover sieht dabei nur dein Handy (bzw. ein verbundenes Auto/Uhr, wie bei jeder Musik-App). Stopp oder
@@ -338,7 +339,8 @@ Die Android-App von SH-Tunebridge erkennt Songs selbst und gleicht auf Wunsch mi
   mit sichtbarer Benachrichtigung („Beenden“; ohne erlaubte Benachrichtigungen startet es nicht) und endet spätestens
   nach der gewählten Dauer (höchstens 4 Stunden). Damit die Abstände stimmen, hält die App das Handy so lange wach
   (Wake-Lock); jeder Durchgang ist eine Shazam-Anfrage. Derselbe Song innerhalb von 20 Minuten wird nur einmal eingetragen.
-- **Andere Apps sehen** – nur die Frage, ob die Shazam-App installiert ist (für „Verlauf aus der Shazam-App“).
+- **Andere Apps sehen** – nur die Frage, ob die Shazam-App (für „Verlauf aus der Shazam-App“) und die SoundCloud-App
+  (für den Hinweis, wie Songs von dort in die App kommen) installiert sind.
 - **Apps installieren** („Unbekannte Apps installieren“) – nur damit die App ein selbst geladenes Update an den
   Android-Installer übergeben kann. Android fragt dafür einmal nach; installiert wird erst, wenn du im Installer
   bestätigst. Ohne diese Erlaubnis funktioniert alles andere genauso.

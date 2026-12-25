@@ -134,10 +134,17 @@ Der Updater installiert nur signierte Versionen.
 - **Android: Abstürze und Einfrieren behoben.** Die App stürzte ab, wenn ein Song doppelt in einer Playlist stand oder
   es für einen Link keine passende App gab. Sie konnte hängen bleiben, wenn beim Zurückholen einer Sicherung oder beim
   Import aus der Shazam-App ein Song dazukam. Playlists, Künstler und Songs mit „%“ im Namen lassen sich jetzt öffnen.
-- **Android: Songs aus SoundCloud übernehmen.** Viele Uploads dort kennt Shazam nicht. Tippe in SoundCloud auf „Teilen“
-  und wähle SH-Tunebridge: Titel, Künstler und der direkte Link landen im Verlauf, das Genre ergänzt der PC beim
-  Abgleich. Findet das Erkennen nichts, weist die App darauf hin. Teilst du einen Link, bevor du die
-  Datenschutz-Hinweise bestätigt hast, fragt die App jetzt erst danach nach.
+- **Android: Songs aus SoundCloud übernehmen.** Viele Uploads dort kennt Shazam nicht. Tippe in SoundCloud auf „Teilen“,
+  dann ganz rechts auf „Mehr“ und wähle SH-Tunebridge: Titel, Künstler und der direkte Link landen im Verlauf, das
+  Genre ergänzt der PC beim Abgleich. Findet das Erkennen nichts, weist die App darauf hin. Teilst du einen Link, bevor
+  du die Datenschutz-Hinweise bestätigt hast, fragt die App jetzt erst danach nach.
+- **Android: Handy-Ton sagt, woran es liegt.** SoundCloud sperrt das Mithören bei jedem Song. Bisher stand dann nur „Kein
+  Ton angekommen“ da, mit dem Rat, das Mikrofon zu nehmen – und beim Mikrofon der Rat, Handy-Ton zu nehmen. Jetzt merkt
+  die App, dass Musik läuft, aber nicht freigegeben ist, erklärt den Weg über „Teilen“ und öffnet SoundCloud auf Tipp.
+  Spielt gerade gar nichts, sagt sie das auch.
+- **Android: Handy-Ton freigeben mit einem Tipp.** Ab Android 14 bietet der Dialog gleich den ganzen Bildschirm an. Die
+  Auswahl „Eine App teilen“ entfällt, denn sie hat den Ton nicht eingeschränkt: Gehört wird alles, was das Handy an
+  Musik, Videos und Spielen abspielt. Der Hinweis in der App behauptete das Gegenteil und ist berichtigt.
 - **Android: Keine Schrift mehr von Google.** Beim ersten Start lud eine eingebaute Bibliothek über die Google-Dienste
   des Handys eine Emoji-Schrift (etwa 3 MB), noch vor der Zustimmung und ohne Hinweis. Google sah dabei die IP-Adresse.
   Das ist abgeschaltet, Emojis kommen jetzt aus der Schrift des Systems.

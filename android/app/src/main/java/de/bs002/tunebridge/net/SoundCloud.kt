@@ -22,6 +22,8 @@ class NoSong(message: String) : IOException(message)
  * wird nur die offizielle oEmbed-Schnittstelle nach diesem einen Link, nie die Webseite.
  */
 object SoundCloud {
+    /** Paketname der SoundCloud-App. */
+    const val APP = "com.soundcloud.android"
     private val LINK = Regex("""https?://(?:(?:www|m|on)\.)?soundcloud\.com/[^\s<>"]+""", RegexOption.IGNORE_CASE)
     private val EXTRA = Regex("""\s*[(\[](official|offizielles|lyric|lyrics|audio|video|visualizer|hd|4k|music video)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
     private val BOTH = Regex("""^(.+?)\s+[-–—]\s+(.+)$""")

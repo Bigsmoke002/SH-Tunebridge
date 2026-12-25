@@ -16,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import android.app.Activity
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import androidx.compose.material3.AlertDialog
@@ -54,6 +56,7 @@ import de.bs002.tunebridge.App
 import de.bs002.tunebridge.Listener
 import de.bs002.tunebridge.R
 import de.bs002.tunebridge.data.Recognition
+import de.bs002.tunebridge.net.SoundCloud
 import de.bs002.tunebridge.ui.Fmt
 import de.bs002.tunebridge.ui.favorite
 import de.bs002.tunebridge.ui.components.BtnKind
@@ -83,6 +86,7 @@ fun ListenScreen(openSong: (String) -> Unit, openPc: () -> Unit) {
     var askMic by remember { mutableStateOf(false) }
     var askSystem by remember { mutableStateOf(false) }
     var askPhoneMusic by remember { mutableStateOf<Int?>(null) }
+    val soundCloud = remember { ctx.packageManager.getLaunchIntentForPackage(SoundCloud.APP) }     // null = nicht installiert
     val projection by CaptureService.projection.collectAsState()
 
     // Handy-Ton: System-Dialog „Aufnahme starten“ – danach übernimmt der Vordergrund-Dienst und erkennt gleich
@@ -116,7 +120,9 @@ fun ListenScreen(openSong: (String) -> Unit, openPc: () -> Unit) {
             notify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         val mpm = ctx.getSystemService(MediaProjectionManager::class.java)
-        capture.launch(mpm.createScreenCaptureIntent())
+        // Ab Android 14 ließe sich auch eine einzelne App wählen – gehört würde trotzdem das ganze Handy. Dann soll der Dialog es auch so sagen.
+        capture.launch(if (Build.VERSION.SDK_INT >= 34) mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            else mpm.createScreenCaptureIntent())
     }
     LaunchedEffect(again) { if (again > 0) go() }
     // Schnellkachel, Widget, Kurzbefehl
@@ -129,7 +135,7 @@ fun ListenScreen(openSong: (String) -> Unit, openPc: () -> Unit) {
     }
 
     if (askMic) MicNotice(
-        onOk = { App.repo.updateSettings { it.copy(micAck = true) }; askMic = false; go() },
+        onOk = { App.repo.updateSettings { it.copy(micAck = true) }; askMic = false; go(micAnyway = true) },
         onCancel = { askMic = false },
     )
     askPhoneMusic?.let { secs ->
@@ -138,7 +144,8 @@ fun ListenScreen(openSong: (String) -> Unit, openPc: () -> Unit) {
             title = { Text("Musik läuft auf diesem Handy", style = TbType.title, color = Tb.text) },
             text = {
                 Text("Über das Mikrofon klappt das oft nicht – Android filtert den eigenen Lautsprecher heraus. " +
-                    "„Handy-Ton“ hört direkt mit, was das Handy abspielt, und erkennt viel zuverlässiger.",
+                    "„Handy-Ton“ hört direkt mit, was das Handy abspielt, und erkennt viel zuverlässiger." +
+                    if (soundCloud != null) " Bei SoundCloud geht das nicht: Teile den Song dort mit SH-Tunebridge." else "",
                     style = TbType.body, color = Tb.text2)
             },
             confirmButton = {
@@ -180,7 +187,7 @@ fun ListenScreen(openSong: (String) -> Unit, openPc: () -> Unit) {
         }
         Orb(mode, progress, bands, onClick = { go() })
         Spacer(Modifier.height(22.dp))
-        StatusText(state, settings.system)
+        StatusText(state, settings.system, soundCloud != null)
         if (settings.system && projection != null && !listener.busy) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -192,7 +199,10 @@ fun ListenScreen(openSong: (String) -> Unit, openPc: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Actions(state, onRetry = { go() }, onLonger = { go(20) }, openSong = openSong)
+        Actions(state, onRetry = { go() }, onLonger = { go(20) }, openSong = openSong, openSoundCloud = soundCloud?.let { { runCatching { ctx.startActivity(it) } } }, onMic = {
+            App.repo.updateSettings { it.copy(system = false) }
+            go(micAnyway = true)
+        })
 
         AutoCard(settings.system, projection != null, onNeedSetup = { go() })
 
@@ -220,8 +230,7 @@ fun ListenScreen(openSong: (String) -> Unit, openPc: () -> Unit) {
 }
 
 @Composable
-private fun StatusText(state: Listener.State, system: Boolean) {
-    val sys = system || App.listener.lastSystem
+private fun StatusText(state: Listener.State, system: Boolean, soundCloud: Boolean) {
     val (title, sub) = when (state) {
         Listener.State.Idle -> "Zum Erkennen tippen" to
             if (system) "Erkennt, was gerade auf dem Handy spielt – Kopfhörer egal" else "Handy Richtung Musik halten – 10 Sekunden reichen"
@@ -230,15 +239,8 @@ private fun StatusText(state: Listener.State, system: Boolean) {
         is Listener.State.Found -> (if (state.unsure) "Erkannt – aber unsicher" else "Erkannt") to Fmt.ago(state.rec.ts)
         is Listener.State.NotFound -> "Nichts erkannt" to "Ton kam an (${state.levelDb.toInt()} dB) – an einer anderen Stelle nochmal probieren. " +
             "Songs von SoundCloud kennt Shazam oft nicht: Teile sie dort mit SH-Tunebridge."
-        is Listener.State.Silent -> "Kein Ton angekommen" to
-            if (sys && App.listener.lastSystem) when {
-                state.bitPerfect -> "Deine Musik-App gibt den Ton „bit-perfect“ direkt an die USB-Soundkarte – daran kommt Android nicht heran. " +
-                    "In der Musik-App Bit-perfect/USB-exklusiv ausschalten oder das Mikrofon nehmen."
-                state.usbOut -> "Mit USB-Soundkarte geht der Ton oft direkt (Hi-Res) an die Karte, am Handy vorbei. In der Musik-App " +
-                    "Hi-Res/USB-exklusiv/Bit-perfect ausschalten – oder das Mikrofon nehmen, wenn die Boxen im Raum laufen."
-                else -> "Spielt gerade etwas? Manche Apps (z. B. mit Kopierschutz) sperren das Mithören – dann das Mikrofon nehmen."
-            }
-            else "Pegel ${state.levelDb.toInt()} dB – näher an die Musik oder lauter machen"
+        is Listener.State.Silent -> if (App.listener.lastSystem) noPhoneSound(state, soundCloud)
+            else "Kein Ton angekommen" to "Pegel ${state.levelDb.toInt()} dB – näher an die Musik oder lauter machen"
         is Listener.State.Limited -> "Shazam macht eine Pause" to state.message
         is Listener.State.Failed -> "Hat nicht geklappt" to state.message
         is Listener.State.Queued -> "Kein Internet – gemerkt" to
@@ -253,8 +255,25 @@ private fun StatusText(state: Listener.State, system: Boolean) {
     }
 }
 
+/** Warum beim Handy-Ton nichts ankam und was dann hilft. [soundCloud] = Die SoundCloud-App ist installiert. */
+internal fun noPhoneSound(s: Listener.State.Silent, soundCloud: Boolean): Pair<String, String> {
+    val share = if (s.locked && soundCloud) " SoundCloud macht das bei jedem Song: Tippe dort auf „Teilen“, dann ganz rechts auf „Mehr“ und auf " +
+        "SH-Tunebridge – schon steht er im Verlauf." else ""
+    return when {
+        s.bitPerfect -> "Kein Ton angekommen" to "Deine Musik-App gibt den Ton „bit-perfect“ direkt an die USB-Soundkarte – daran kommt Android nicht heran. " +
+            "In der Musik-App Bit-perfect/USB-exklusiv ausschalten oder das Mikrofon nehmen."
+        s.usbOut && share.isEmpty() -> "Kein Ton angekommen" to "Mit USB-Soundkarte geht der Ton oft direkt (Hi-Res) an die Karte, am Handy vorbei. In der Musik-App " +
+            "Hi-Res/USB-exklusiv/Bit-perfect ausschalten – oder das Mikrofon nehmen, wenn die Boxen im Raum laufen."
+        s.usbOut -> "Kein Ton angekommen" to "Entweder geht der Ton direkt (Hi-Res) an die USB-Soundkarte, dann hilft das Mikrofon – oder die Musik-App sperrt das Mithören.$share"
+        s.locked -> "Die Musik-App sperrt den Ton" to "Es läuft Musik, aber die App gibt sie nicht zum Mithören frei." + share.ifEmpty { " Nimm dann das Mikrofon." }
+        s.playing -> "Kein Ton angekommen" to "Die Musik war gerade fast still. Tippe an einer lauteren Stelle nochmal."
+        else -> "Kein Ton angekommen" to "Auf dem Handy spielt gerade nichts. Starte die Musik und tippe dann nochmal."
+    }
+}
+
 @Composable
-private fun Actions(state: Listener.State, onRetry: () -> Unit, onLonger: () -> Unit, openSong: (String) -> Unit) {
+private fun Actions(state: Listener.State, onRetry: () -> Unit, onLonger: () -> Unit, openSong: (String) -> Unit,
+                    openSoundCloud: (() -> Unit)?, onMic: () -> Unit) {
     AnimatedContent(state::class, transitionSpec = { (fadeIn() + slideInVertically { it / 6 }) togetherWith fadeOut() }, label = "aktionen") { _ ->
         when (state) {
             is Listener.State.Found -> FoundCard(state.rec, state.unsure, openSong)
@@ -263,7 +282,12 @@ private fun Actions(state: Listener.State, onRetry: () -> Unit, onLonger: () -> 
                 TbButton("Länger zuhören (20 s)", onLonger, kind = BtnKind.Ghost)
             }
             is Listener.State.Limited -> Countdown(state.waitSeconds)
-            is Listener.State.Failed, is Listener.State.Silent, is Listener.State.Queued -> TbButton("Nochmal versuchen", onRetry, icon = Ico.Repeat)
+            is Listener.State.Silent -> if (state.locked) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                openSoundCloud?.takeIf { !state.bitPerfect }?.let { TbButton("SoundCloud öffnen", it, kind = BtnKind.Primary) }
+                TbButton("Mikrofon nehmen", onMic, icon = Ico.Mic)
+            } else TbButton("Nochmal versuchen", onRetry, icon = Ico.Repeat)
+            is Listener.State.Failed, is Listener.State.Queued -> TbButton("Nochmal versuchen", onRetry, icon = Ico.Repeat)
             else -> Spacer(Modifier.height(1.dp))
         }
     }
@@ -394,15 +418,15 @@ private fun SystemNotice(onOk: () -> Unit, onCancel: () -> Unit) {
                 Text("SH-Tunebridge hört dann direkt, was auf dem Handy abgespielt wird (z. B. Videos, Streams, Musik-Apps) – " +
                     "ohne Mikrofon, auch mit Kopfhörern.", style = TbType.body, color = Tb.text2)
                 Spacer(Modifier.height(10.dp))
-                Text("Android fragt dafür im System-Dialog nach („Bildschirm teilen“). Wähle dort „Gesamten Bildschirm teilen“, damit jede App " +
-                    "gehört werden kann – bei „Eine App teilen“ nur diese eine. Genutzt wird nur der Ton, kein Bild. Solange die Freigabe besteht, siehst du eine Benachrichtigung; „Beenden“ dort oder hier nimmt sie zurück, " +
+                Text("Android fragt dafür im System-Dialog, ob du den Bildschirm teilen willst. Genutzt wird nur der Ton, kein Bild – und zwar von allem, " +
+                    "was das Handy gerade an Musik, Videos und Spielen abspielt. Solange die Freigabe besteht, siehst du eine Benachrichtigung; „Beenden“ dort oder hier nimmt sie zurück, " +
                     "nach 15 Minuten ohne Erkennen endet sie von selbst.", style = TbType.body, color = Tb.text2)
                 Spacer(Modifier.height(10.dp))
                 Text("Gehört wird nur nach dem Tippen (standardmäßig 10 Sekunden), nur im Arbeitsspeicher, nie gespeichert. " +
                     "An Shazam geht wie immer nur ein Fingerabdruck – kein Ton.", style = TbType.body, color = Tb.text2)
                 Spacer(Modifier.height(10.dp))
-                Text("Telefonate und Sprachanrufe gibt Android nie heraus. Apps können das Mithören sperren (z. B. wegen Kopierschutz) – " +
-                    "das wird nicht umgangen; nimm dann das Mikrofon.", style = TbType.body, color = Tb.text2)
+                Text("Telefonate und Sprachanrufe gibt Android nie heraus. Apps können das Mithören sperren, SoundCloud macht das immer. " +
+                    "Das wird nicht umgangen: Songs aus SoundCloud teilst du von dort mit SH-Tunebridge, sonst nimm das Mikrofon.", style = TbType.body, color = Tb.text2)
                 Spacer(Modifier.height(10.dp))
                 Text("Bitte nur zum Erkennen von Musik nutzen und keine Gespräche anderer mithören (§ 201 StGB).",
                     style = TbType.body, color = Tb.danger)

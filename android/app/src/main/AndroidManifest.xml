@@ -19,9 +19,10 @@
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Nur um zu prüfen, ob die Shazam-App installiert ist (Verlauf per Root übernehmen) -->
+    <!-- Nur um zu prüfen, ob die Shazam-App (Verlauf per Root übernehmen) und die SoundCloud-App (Hinweis beim Handy-Ton) installiert sind -->
     <queries>
         <package android:name="com.shazam.android" />
+        <package android:name="com.soundcloud.android" />
     </queries>
 
     <application

@@ -68,7 +68,7 @@ class AutoService : Service() {
                                 last = r.rec.uid, status = "${r.rec.track.title} – ${r.rec.track.artist}")
                         }
                         is Listener.State.Queued -> cur.copy(rounds = cur.rounds + 1, status = "Kein Internet – Fingerabdruck gemerkt")
-                        is Listener.State.Silent -> cur.copy(rounds = cur.rounds + 1, status = "Gerade nichts zu hören")
+                        is Listener.State.Silent -> cur.copy(rounds = cur.rounds + 1, status = if (r.locked) "Musik lässt sich nicht mithören" else "Gerade nichts zu hören")
                         is Listener.State.NotFound -> cur.copy(rounds = cur.rounds + 1, status = "Nichts erkannt")
                         is Listener.State.Limited -> cur.copy(rounds = cur.rounds + 1, status = "Shazam macht eine Pause")
                         is Listener.State.Failed -> cur.copy(rounds = cur.rounds + 1, status = r.message)

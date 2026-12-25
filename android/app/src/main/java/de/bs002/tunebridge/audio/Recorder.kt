@@ -119,5 +119,7 @@ class Recorder(private val context: Context) {
     companion object {
         const val BANDS = 24
         const val SILENT_DB = -62f
+        /** Nur Nullen: Es kam gar kein Ton an, nicht bloß leiser. */
+        const val NO_SOUND_DB = -110f
     }
 }

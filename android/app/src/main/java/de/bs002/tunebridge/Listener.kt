@@ -1,6 +1,7 @@
 package de.bs002.tunebridge
 
 import android.content.Context
+import android.media.AudioManager
 import de.bs002.tunebridge.audio.AudioRoutes
 import de.bs002.tunebridge.audio.CaptureService
 import de.bs002.tunebridge.audio.Recorder
@@ -37,7 +38,11 @@ class Listener(context: Context, private val repo: Repository, private val sync:
         data object Analysing : State
         data class Found(val rec: Recognition, val unsure: Boolean) : State
         data class NotFound(val levelDb: Float) : State
-        data class Silent(val levelDb: Float, val usbOut: Boolean = false, val bitPerfect: Boolean = false) : State
+        /** [playing] = Handy-Ton: Auf dem Handy lief dabei Musik. */
+        data class Silent(val levelDb: Float, val usbOut: Boolean = false, val bitPerfect: Boolean = false, val playing: Boolean = false) : State {
+            /** Musik läuft, aber es kommt gar nichts davon an: Die Musik-App sperrt das Mithören (SoundCloud immer) oder spielt direkt auf USB. */
+            val locked: Boolean get() = playing && levelDb <= Recorder.NO_SOUND_DB
+        }
         data class Limited(val waitSeconds: Int, val message: String) : State
         data class Failed(val message: String) : State
         /** Kein Internet: Fingerabdruck gemerkt, Shazam wird später gefragt. */
@@ -75,13 +80,15 @@ class Listener(context: Context, private val repo: Repository, private val sync:
                     CaptureService.used()
                     CaptureService.projection.value ?: throw IllegalStateException("Freigabe für den Handy-Ton ist abgelaufen – bitte nochmal tippen")
                 } else null
+                fun playing() = system && appContext.getSystemService(AudioManager::class.java)?.isMusicActive == true
+                val before = playing()
                 _state.value = State.Recording(0f, FloatArray(Recorder.BANDS), -90f)
                 val pcm = recorder.record(seconds.toFloat(), projection, repo.settings.value.externalMic) { f ->
                     _state.value = State.Recording(f.progress, f.bands, f.levelDb)
                 }
                 val level = withContext(Dispatchers.Default) { levelDb(pcm) }
                 if (level <= Recorder.SILENT_DB) {
-                    _state.value = if (system) State.Silent(level, AudioRoutes.usbOutput(appContext) != null, AudioRoutes.bitPerfect(appContext))
+                    _state.value = if (system) State.Silent(level, AudioRoutes.usbOutput(appContext) != null, AudioRoutes.bitPerfect(appContext), before || playing())
                     else State.Silent(level)
                     return@launch
                 }

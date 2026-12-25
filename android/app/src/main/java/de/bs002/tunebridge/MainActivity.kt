@@ -61,6 +61,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             runCatching { takeShared(text, App.repo) }
                 .onSuccess {
+                    // „Kein Ton“ oder „Nichts erkannt“ davor ist damit erledigt
+                    val before = App.listener.state.value
+                    if (before is Listener.State.Silent || before is Listener.State.NotFound) App.listener.reset()
                     messages.send("„${it.track.title}“ ${if (it.engine == "shazam") "aus Shazam" else "von SoundCloud"} übernommen")
                     App.listener.autoSync()
                 }
