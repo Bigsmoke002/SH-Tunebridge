@@ -4,26 +4,67 @@ Alle Versionen sind mit dem Release-Schlüssel signiert (siehe `src/tunebridge/r
 Der Updater installiert nur signierte Versionen.
 
 ## Unveröffentlicht (0.15.0)
+- **Eigenständiges Programm ohne lokalen Server.** Bisher lief hinter dem Fenster ein Webserver auf Port 8765. Jetzt
+  laufen Fenster und App-Logik im selben Programm, und kein Port ist mehr offen. Ausnahmen gibt es nur, solange sie
+  nötig sind: während einer Anmeldung bei Spotify, YouTube, SoundCloud oder Last.fm, für gekoppelte Handys im eigenen
+  Netz und für die KI auf diesem PC. Geht das Fenster nicht auf, nennt die App den Grund, statt auf den Browser
+  auszuweichen.
+- **Beim ersten Start wird die Datenbank einmal umgestellt.** Vorher legt die App eine Sicherung an. Version 0.14.0 kann
+  die Datenbank danach nicht mehr öffnen.
+- **Neuer Aufbau, alles links in der Seitenleiste:** *Erkennen*, *Meine Musik*, *Entdecken*, *Dienste*, *Teilen* und
+  *Einstellungen*, die Unterseiten klappen darunter auf. Aus 15 Einstellungs-Seiten wurden sechs. Die Suche (`Strg+K`)
+  findet auch die alten Namen, und *Einstellungen › Allgemein › Dieser PC › Wo ist was?* zeigt, wo etwas jetzt liegt.
+  `Strg+1` bis `Strg+5` öffnen die ersten fünf Bereiche. „Dauer-Modus“ heißt jetzt „Durchgehend“.
+- **Weniger Wege:** Aufteilen, Set-Planer, Übertragen und Teilen sind Knöpfe in der Playlist. Die Playlists deiner
+  Dienste stehen mit unter *Playlists*, „Nicht erkannt“ steht beim Verlauf.
+- **„Link oder Datei“ nimmt alles an einer Stelle:** Links, Playlist-Dateien und Datenexporte. Die App erkennt selbst,
+  was es ist. Die Songs stehen sofort da, und die Genres kommen nach und nach dazu. Bisher war bis zum letzten Genre nur
+  ein Balken zu sehen.
+- **Übertragen aus jeder Quelle:** Auf der Seite standen bisher nur dieser PC und verbundene Konten zur Wahl. Jetzt geht
+  es auch von einem Link, aus einer Datei, von Deezer, von Last.fm und aus der Playlist eines Freundes.
+- **Entdecken antwortet schneller.** Die ersten Treffer erscheinen, sobald eine Quelle antwortet. Was langsamere Quellen
+  finden, kommt danach dazu.
+- **Auch neu:** „Neu mischen“ zeigt andere Songs aus demselben Mix, ohne noch einmal zu suchen. Freunden kannst du
+  eigene Namen geben, sie bleiben auf diesem PC. Richtest du einen Dienst ein, öffnet sich dessen Anmeldung in einem
+  eigenen Fenster, und die App bleibt daneben offen.
+- **SoundCloud: Das Genre des Künstlers zählt mit.** Viele Flips und Bootlegs gibt es nur dort. Lesen konnte die App
+  solche Links schon, aber kein Dienst kannte ein Genre dazu. Mit verbundenem SoundCloud-Konto übernimmt sie jetzt, was
+  der Künstler beim Hochladen angegeben hat. Hat er nichts angegeben, schätzt sie nach seinen übrigen Songs. Songs, die
+  schon in deinen Playlists sind, bekommen ihr Genre mit „Neu nachschlagen“. Mit Konto gehen jetzt auch Links auf ganze
+  SoundCloud-Playlists.
+- **SoundCloud und Datenschutz:** Genres von dort gehen an keine KI, nicht an den Entwickler und nicht ins öffentliche
+  Verzeichnis. Aus geteilten Links entfernt die App die Kennung dessen, der sie geteilt hat.
+- **„Diesen Song übernehmen“, wenn kein Dienst ihn kennt (Linux).** Meldet dein Browser oder dein Musik-Programm, was
+  gerade läuft, bietet die App nach „Nichts erkannt“ diesen Titel an. Übernimmst du ihn, erkennt sie die Stelle beim
+  nächsten Mal selbst. Unter *Verlauf › Nicht erkannt* kannst du einen Song auch später übernehmen. Nachgeschlagen wird
+  erst nach deinem Klick.
+- **„Neu einordnen“ wirkt jetzt auch auf Songs in Playlists** (*Einstellungen › Erkennung und Genres › Gelernte
+  Genres*). Bisher erreichte der Knopf sie meist nicht. Er ändert nur die Genre-Angabe: Songs bleiben in ihren
+  Playlists, und von Hand festgelegte Genres bleiben unverändert. Alle folgenden Verbesserungen bei den Genres kommen
+  bei schon gespeicherten Songs erst mit diesem Klick an, ohne Klick wird nichts neu eingeordnet.
 - **Drum & Bass: „Jungle“ nur noch mit deutlichem Hinweis.** Das Tag „jungle“ steht in den Musikdatenbanken fast überall
-  als Beiwort neben „drum and bass“; Songs wie Netsky – Rio oder Pendulum – Tarantula galten deshalb als Jungle. Es zählt
-  jetzt nur noch, wenn es stärker ist als „drum and bass“ oder eine eindeutige Unterart wie „ragga jungle“ den Ausschlag
-  gibt. Sonst gilt die besser passende Unterart (z. B. Liquid oder Jump Up) oder einfach „Drum & Bass“.
-- **„Neu einordnen“ wirkt jetzt auch auf Songs in Playlists** (*Einstellungen › Gelernte Genres*). Bisher erreichte der
-  Knopf sie meist nicht. Er ändert nur die Genre-Angabe: Songs bleiben in ihren Playlists, von Hand festgelegte Genres
-  bleiben unverändert, und ohne Klick wird nichts neu eingeordnet.
-- **Tempo genauer gemessen.** Breakbeats kamen oft mit zwei Dritteln des Tempos heraus (Drum & Bass mit 116 statt
-  174 BPM). Geprüft an 1 109 Songs mit Tempo-Angabe von Deezer, ohne das Genre zu kennen: 96 statt 78 % richtig, bei
-  Drum & Bass 99 statt 70 % (halbes oder doppeltes Tempo zählt als richtig). Unpassende ältere Messwerte misst die App
-  beim nächsten Gebrauch einmal nach.
-- **Dazulernen: Nur Genres werden zu Genres.** Die App hatte sich aus den Last.fm-Tags auch Begriffe wie „Deezer“,
-  „Texas“ oder „Billboard Hot 100“ als Genre gemerkt und bei Songs angezeigt. Es zählt jetzt nicht mehr, bei wie vielen
-  Songs ein Begriff vorkommt, sondern bei wie vielen Künstlern. Von selbst übernimmt die App nur, was wie ein Genre
-  klingt („Chill House“) und bei vier Künstlern zum selben Hauptgenre passt; mit eingeschalteter KI genügen drei, wenn
-  sie den Begriff für ein Genre hält. Länder und Künstlernamen bleiben außen vor. Über alles andere entscheidest du
-  unter *Einstellungen › Gelernte Genres*.
-- **Schon gelernte Nicht-Genres zählen nicht mehr.** Was du selbst zugeordnet oder verworfen hast, bleibt. Aus deinen
-  Songs verschwinden unsinnige Angaben wie „Deezer“ erst, wenn du auf „Neu einordnen“ klickst.
-- **Neu bekannt:** die Dubstep-Stile Trench, Trapstep, Vomitstep und Gorestep.
+  als Beiwort neben „drum and bass“; Songs wie Netsky – Rio oder Pendulum – Tarantula galten deshalb als Jungle. Es
+  zählt jetzt nur noch, wenn es stärker ist als „drum and bass“ oder eine eindeutige Unterart wie „ragga jungle“ den
+  Ausschlag gibt. Sonst gilt die besser passende Unterart (z. B. Liquid oder Jump Up) oder einfach „Drum & Bass“.
+- **Tempo genauer gemessen.** Breakbeats kamen oft mit zwei Dritteln des Tempos heraus (Drum & Bass mit 116 statt 174
+  BPM). Geprüft an 1 109 Songs mit Tempo-Angabe von Deezer, ohne das Genre zu kennen: 96 statt 78 % richtig, bei Drum &
+  Bass 99 statt 70 % (halbes oder doppeltes Tempo zählt als richtig). Unpassende ältere Messwerte misst die App beim
+  nächsten Gebrauch einmal nach.
+- **Nennt ein Remix sein Genre im Titel, dann gilt es.** Angaben wie „(DnB Mix)“, „(Schranz Edit)“ oder „[Hardtekk]“
+  waren bisher nur ein Hinweis unter mehreren, und die Tags des Originals überstimmten sie oft: Franky Nuts – I Won't
+  Die (DnB Mix) stand unter Dubstep, GHOSTEMANE – Venom (KROWW Dubstep Remix) unter Hip-Hop. Jetzt gewinnt der Titel,
+  und die Tags bestimmen höchstens noch die Unterart. So bekommen auch Remixe ein Genre, die kein Dienst kennt.
+  Künstlernamen wie in „(Daft Punk Remix)“ zählen nicht, und „(Acoustic)“ oder „(Piano Version)“ nennen nur die Fassung.
+- **Punk-Bands machen aus Dubstep keinen Hardstyle mehr.** „hardcore“ heißt bei Last.fm meistens Hardcore-Punk; die App
+  las es immer als Hardcore-Techno. Songs von Muerte, Primate oder Jaded galten deshalb als Hardstyle, nur weil eine
+  Band genauso heißt. Das Wort zählt jetzt erst, wenn noch etwas dafür spricht: Apple führt den Song unter „Hardcore“,
+  der Titel oder die Hörer nennen ihn so, oder ein eindeutiges Tag wie „Gabber“ steht dabei. Nennt Apple eine andere
+  Richtung wie „Dance“, zählen auch die übrigen Punk- und Metal-Tags dieser Band nicht.
+- **Gleichnamige Bands bestimmen das Genre nicht mehr.** Last.fm wirft Künstler mit demselben Namen zusammen: Das
+  Hardstyle-Duo Rebelion teilt sich die Tags mit einer Metal-Band, seine Songs standen deshalb unter „Rock / Metal“.
+  Nennt Apple oder Deezer für den Song eine andere Richtung wie „Dance“ oder „Hip-Hop“ und stehen beim Künstler vor
+  allem Metal, Punk oder J-Rock, zählen diese Tags nicht mehr. Bands, die der Dienst selbst unter Rock, Alternative oder
+  Pop führt, bleiben unverändert, ebenso Künstler, die Rock mit Elektronik mischen (Celldweller).
 - **Klassik und Filmmusik werden erkannt.** Apple und Deezer liefern deutsche Genre-Namen, die die App nicht kannte
   („Klassik“, „Klassische Crossover-Musik“, „Soundtracks“, „Filmmusik“, „Deutsch-Rap“ …). Viele Songs, die Last.fm kaum
   kennt, blieben deshalb ohne Genre oder landeten falsch. „Soundtracks“ zählt nur schwach, denn es sagt, wo ein Song
@@ -31,41 +72,78 @@ Der Updater installiert nur signierte Versionen.
 - **„Hip-Hop/Rap“ und „R&B/Soul“ gelten als Genre, wenn es keinen besseren Hinweis gibt.** Apple schreibt das auch an
   Lo-Fi, Phonk oder Wave; solche Songs bleiben, was sie sind.
 - **„Urban Contemporary“ ist weg.** So heißt ein Radioformat. Die App hatte „Hip-Hop/Rap“ damit verwechselt und es bei
-  fast jedem Rap-Song als genauestes Genre angezeigt. Gespeicherte Songs ändern sich auch hier erst mit „Neu einordnen“.
-- **Punk-Bands machen aus Dubstep keinen Hardstyle mehr.** „hardcore“ heißt bei Last.fm meistens Hardcore-Punk; die App
-  las es immer als Hardcore-Techno. Songs von Muerte, Primate oder Jaded galten deshalb als Hardstyle, nur weil eine Band
-  genauso heißt. Das Wort zählt jetzt erst, wenn noch etwas dafür spricht: Apple führt den Song unter „Hardcore“, der Titel
-  oder die Hörer nennen ihn so, oder ein eindeutiges Tag wie „Gabber“ steht dabei. Nennt Apple eine andere Richtung wie
-  „Dance“, zählen auch die übrigen Punk- und Metal-Tags dieser Band nicht. Gespeicherte Songs ändern sich erst mit „Neu
-  einordnen“.
-- **Gleichnamige Bands bestimmen das Genre nicht mehr.** Last.fm wirft Künstler mit demselben Namen zusammen: Das
-  Hardstyle-Duo Rebelion teilt sich die Tags mit einer Metal-Band, seine Songs standen deshalb unter „Rock / Metal“. Nennt
-  Apple oder Deezer für den Song eine andere Richtung wie „Dance“ oder „Hip-Hop“ und stehen beim Künstler vor allem Metal,
-  Punk oder J-Rock, zählen diese Tags nicht mehr. Bands, die der Dienst selbst unter Rock, Alternative oder Pop führt,
-  bleiben unverändert, ebenso Künstler, die Rock mit Elektronik mischen (Celldweller). Gespeicherte Songs ändern sich
-  auch hier erst mit „Neu einordnen“.
-- **„(Ultra Slowed)“-Songs gelten nicht mehr als Punk** (Ogryzek – Glory, Willix – Shutdown Sequence). Vom Zusatz im Titel
-  blieb „Ultra“ übrig, und so heißt im Genre-Katalog ein Punk-Stil aus den Niederlanden. Das Wort zählt jetzt wie „Slowed“
-  nicht mehr als Genre, auch nicht als Tag. Gespeicherte Songs ändern sich auch hier erst mit „Neu einordnen“.
-- **Nennt ein Remix sein Genre im Titel, dann gilt es.** Angaben wie „(DnB Mix)“, „(Schranz Edit)“ oder „[Hardtekk]“ waren
-  bisher nur ein Hinweis unter mehreren, und die Tags des Originals überstimmten sie oft: Franky Nuts – I Won't Die (DnB
-  Mix) stand unter Dubstep, GHOSTEMANE – Venom (KROWW Dubstep Remix) unter Hip-Hop. Jetzt gewinnt der Titel, und die Tags
-  bestimmen höchstens noch die Unterart. So bekommen auch Remixe ein Genre, die kein Dienst kennt. Künstlernamen wie in
-  „(Daft Punk Remix)“ zählen nicht, und „(Acoustic)“ oder „(Piano Version)“ nennen nur die Fassung. Gespeicherte Songs
-  ändern sich auch hier erst mit „Neu einordnen“.
-- **Neu: Songs mit unsicherem Genre neu nachschlagen** (*Einstellungen › Gelernte Genres*). Von manchen Songs weiß die App
-  nur „Electronic“ oder gar nichts. Der neue Knopf fragt Deezer, Apple, MusicBrainz und Last.fm noch einmal nach ihnen. In
-  einer Stichprobe mit 40 grob eingeordneten Songs bekamen 14 ein genaueres Genre, meist Dubstep, House oder Phonk. Auch
-  Playlist-Songs, die nie nachgeschlagen wurden, bekommen so eins, und Songs, die nur wegen einer gleichnamigen Band unter
-  „Indie“ stehen (Lumen, OSWALD), kommen dort weg. Das dauert rund 8 Sekunden je Song und läuft im Hintergrund, mit
-  Fortschritt und „Abbrechen“; der nächste Klick macht mit dem Rest weiter. Antwortet ein Dienst nicht, wartet die App und
-  versucht es später noch einmal. Songs bleiben in ihren Playlists, von Hand festgelegte Genres bleiben. Videos ohne Musik,
-  die kein Dienst kennt, fragt die App nicht noch einmal ab. Hilft eine KI mit, die Geld kosten kann, steht vor dem Klick
-  dabei, wie viele Fragen sie höchstens bekommt.
-- **Apple wird nach 30 Tagen noch einmal gefragt, wenn es einen Song nicht kannte.** Bisher galt „nicht gefunden“ für immer,
-  auch wenn der Song kurz darauf dort erschien.
-- **Datenschutz-Übersicht ergänzt:** Die Tabelle in den Einstellungen nennt jetzt auch, was an Claude, OpenAI oder Gemini
-  geht, wenn du eine davon benutzt. In DATENSCHUTZ.md stand es schon.
+  fast jedem Rap-Song als genauestes Genre angezeigt.
+- **„(Ultra Slowed)“-Songs gelten nicht mehr als Punk** (Ogryzek – Glory, Willix – Shutdown Sequence). Vom Zusatz im
+  Titel blieb „Ultra“ übrig, und so heißt im Genre-Katalog ein Punk-Stil aus den Niederlanden. Das Wort zählt jetzt wie
+  „Slowed“ nicht mehr als Genre, auch nicht als Tag. Dasselbe gilt für „Bootleg“ und „Mashup“, die der Katalog als
+  Klangcollage führt.
+- **Dazulernen: Nur Genres werden zu Genres.** Die App hatte sich aus den Last.fm-Tags auch Begriffe wie „Deezer“,
+  „Texas“ oder „Billboard Hot 100“ als Genre gemerkt und bei Songs angezeigt. Es zählt jetzt nicht mehr, bei wie vielen
+  Songs ein Begriff vorkommt, sondern bei wie vielen Künstlern. Von selbst übernimmt die App nur, was wie ein Genre
+  klingt („Chill House“) und bei vier Künstlern zum selben Hauptgenre passt; mit eingeschalteter KI genügen drei, wenn
+  sie den Begriff für ein Genre hält. Länder und Künstlernamen bleiben außen vor. Über alles andere entscheidest du
+  unter *Gelernte Genres*. Auch was die App schon falsch gelernt hatte, zählt nicht mehr; was du selbst zugeordnet oder
+  verworfen hast, bleibt.
+- **Neu bekannt:** die Dubstep-Stile Trench, Trapstep, Vomitstep und Gorestep.
+- **Neu: Songs mit unsicherem Genre neu nachschlagen** (ebenfalls unter *Gelernte Genres*). Von manchen Songs weiß die
+  App nur „Electronic“ oder gar nichts. Der neue Knopf fragt Deezer, Apple, MusicBrainz, Last.fm und mit verbundenem
+  Konto SoundCloud noch einmal nach ihnen. In einer Stichprobe mit 40 grob eingeordneten Songs (noch ohne SoundCloud)
+  bekamen 14 ein genaueres Genre, meist Dubstep, House oder Phonk. Auch Playlist-Songs, die nie nachgeschlagen wurden,
+  bekommen so eins, und Songs, die nur wegen einer gleichnamigen Band unter „Indie“ stehen (Lumen, OSWALD), kommen dort
+  weg. Das dauert rund 8 Sekunden je Song und läuft im Hintergrund, mit Fortschritt und „Abbrechen“; der nächste Klick
+  macht mit dem Rest weiter. Antwortet ein Dienst nicht, wartet die App und versucht es später noch einmal. Songs
+  bleiben in ihren Playlists, von Hand festgelegte Genres bleiben. Videos ohne Musik, die kein Dienst kennt, fragt die
+  App nicht noch einmal ab. Hilft eine KI mit, die Geld kosten kann, steht vor dem Klick dabei, wie viele Fragen sie
+  höchstens bekommt.
+- **Apple wird nach 30 Tagen noch einmal gefragt, wenn es einen Song nicht kannte.** Bisher galt „nicht gefunden“ für
+  immer, auch wenn der Song kurz darauf dort erschien.
+- **Behoben: Songs in anderen Schriften wurden verwechselt.** Titel in kyrillischer, japanischer oder koreanischer
+  Schrift hatten oft alle dieselbe Kennung. Sie galten als doppelt und bekamen Genre, Cover oder Tempo eines fremden
+  Songs.
+- **Behoben: „Doppelte Songs“ hielt verschiedene Aufnahmen für Kopien,** wenn sie gleich heißen, etwa bei einem Remix
+  ohne Zusatz im Titel. Sind ISRC und Länge verschieden, zählen sie jetzt als eigene Songs.
+- **Behoben: „Neu einordnen“ überschrieb eigene Einordnungen.** Was du von Hand festgelegt hast, was aus der
+  Gemeinschafts-Datenbank kommt und was besser geschätzt war, bleibt jetzt stehen.
+- **Behoben: Tempo und Tonart fehlten nach einem Netzfehler dauerhaft.** Auch eine Pause bei Deezer galt für immer als
+  „keine Hörprobe“. Jetzt versucht es die App beim nächsten Mal wieder.
+- **Behoben: KI auf dem eigenen Rechner.** Unter Linux konnte sich die KI auf diesem PC kurz nach dem Start wieder
+  beenden, und ein eigener KI-Server wurde wegen eines Programmfehlers nie gefragt.
+- **Behoben: Einwilligung für Cloud-KI.** Nach dem Zurückspielen einer älteren Sicherung galt eine Einwilligung noch bis
+  zum nächsten Start weiter. Ein Widerruf ging verloren, wenn die App gerade die Liste der Modelle abfragte.
+- **Behoben: „Falsch erkannt“ hielt nicht.** Die App behielt den Fingerabdruck und erkannte dieselbe Stelle gleich
+  wieder falsch. Jetzt vergisst sie ihn.
+- **Behoben: zu viele Anfragen auf einmal.** Bei vielen gleichzeitigen Abfragen gingen zum Beispiel bis zu 121 statt 40
+  Anfragen in einem Zeitfenster an Deezer. Die Grenzen halten jetzt, und die Anzeige zählt nur, was wirklich gesendet
+  wurde.
+- **Behoben: Anmeldung bei SoundCloud, YouTube und Spotify.** Erneuerten mehrere Vorgänge gleichzeitig den Zugang,
+  konnte die Anmeldung verloren gehen. Und nach dem Abmelden tauchte manchmal der alte Zugang wieder auf.
+- **Behoben: Übertragen lässt nichts mehr still weg und legt nichts doppelt an.** SoundCloud nimmt höchstens 500 Songs
+  je Playlist: Was nicht mehr passt, steht jetzt im Ergebnis, und eine volle Playlist wird nicht mehr gekürzt. Songs,
+  die eine frühere Übertragung schon gefunden hatte, brachen die nächste zu SoundCloud ab. Setzt du eine unterbrochene
+  Übertragung zu Spotify oder YouTube fort, entstehen keine Doppelten mehr. TIDAL bekommt die Songs in Paketen zu 100,
+  mehr nimmt es auf einmal nicht an. „Nicht gefunden“ gilt nur noch 7 Tage statt für immer.
+- **Behoben: „Chase & Status“ und „Tyler, The Creator“ bleiben beim Einlesen ein Künstler.** Liest du dieselbe Playlist
+  noch einmal ein, entstehen dadurch keine Doppelten.
+- **Behoben: Umbenannte Playlists verloren ihre Verknüpfung.** Freunde sehen jetzt ab dem nächsten Hochladen den neuen
+  Namen, und „Aktualisieren“ im Verzeichnis trifft weiter dieselbe Veröffentlichung.
+- **Terminal: `tunebridge transfer` überträgt jetzt wirklich.** Bisher geschah nichts. Ohne `--no-dry-run` bleibt es bei
+  einem Probelauf, der zeigt, was gefunden wurde und was fehlt. `export` und `transfer` laufen nicht neben der offenen
+  App.
+- **Android: Remixe sind eigene Songs.** Bisher galten alle Fassungen eines Titels als derselbe Song: Der Remix ließ
+  sich nicht hinzufügen, wenn das Original schon in der Playlist stand, und Entfernen löschte alle.
+- **Android: Abstürze und Einfrieren behoben.** Die App stürzte ab, wenn ein Song doppelt in einer Playlist stand oder
+  es für einen Link keine passende App gab. Sie konnte hängen bleiben, wenn beim Zurückholen einer Sicherung oder beim
+  Import aus der Shazam-App ein Song dazukam. Playlists, Künstler und Songs mit „%“ im Namen lassen sich jetzt öffnen.
+- **Android: Die Aufnahme endet mit einer Meldung,** wenn das Mikrofon oder die Freigabe mittendrin wegfällt. Bisher
+  lief sie endlos weiter.
+- **Android: Mix und Set-Planer überstehen kurze Funklöcher.** Antwortet der PC kurz nicht, fragt das Handy weiter nach
+  und zeigt das an.
+- **Android: Unterwegs abgleichen mit mehreren PCs.** Jeder PC kommt dran, bisher war es von selbst nur der erste. Dafür
+  ist jeder entsprechend seltener an der Reihe.
+- **Android: Widget und Verlauf.** Das Widget kennt den letzten Song auch nach einem Neustart. Gelöschte Songs
+  verschwinden sofort, auch vom Startbildschirm.
+- **Datenschutz-Übersicht ergänzt:** Die Tabelle in den Einstellungen nennt jetzt auch, was an Claude, OpenAI oder
+  Gemini, an SoundCloud und an den Dienst eines eingefügten Links geht. In DATENSCHUTZ.md steht es ausführlich.
 
 ## 0.14.0 – 2026-11-13
 - **Behoben: Klick auf einen Song stoppte die Musik.** War bei „Offizieller Player“ „immer laden“ angehakt, lud jede
