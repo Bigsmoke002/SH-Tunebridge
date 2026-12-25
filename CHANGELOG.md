@@ -3,7 +3,7 @@
 Alle Versionen sind mit dem Release-Schlüssel signiert (siehe `src/tunebridge/release_signers`).
 Der Updater installiert nur signierte Versionen.
 
-## Unveröffentlicht (0.15.0)
+## 0.15.0 – 2026-12-25
 - **Eigenständiges Programm ohne lokalen Server.** Bisher lief hinter dem Fenster ein Webserver auf Port 8765. Jetzt
   laufen Fenster und App-Logik im selben Programm, und kein Port ist mehr offen. Ausnahmen gibt es nur, solange sie
   nötig sind: während einer Anmeldung bei Spotify, YouTube, SoundCloud oder Last.fm, für gekoppelte Handys im eigenen
