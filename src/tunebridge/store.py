@@ -656,12 +656,17 @@ def song_checked(keys: list[str]) -> None:
         c.execute(f"UPDATE songs SET ts=? WHERE key IN ({','.join('?' * len(keys))})", [time.time(), *keys])
 
 
-def tagged_songs():
-    """Songs mit Tags aus dem Song-Speicher, einer nach dem anderen: (Schlüssel, Song, Zusatzangaben).
+def stored_songs(where: str = "1"):
+    """Songs aus dem Song-Speicher, einer nach dem anderen: (Schlüssel, Song, Zusatzangaben).
     Alle auf einmal bräuchten bei großen Bibliotheken mehrere hundert MB Arbeitsspeicher."""
     with _conn() as c:
-        for r in c.execute("SELECT key, track, extra FROM songs WHERE json_extract(track,'$.tags') NOT IN ('{}','null')"):
+        for r in c.execute(f"SELECT key, track, extra FROM songs WHERE {where}"):
             yield r["key"], json.loads(r["track"]), json.loads(r["extra"] or "{}")
+
+
+def tagged_songs():
+    """Nur die Songs, zu denen es Tags gibt."""
+    return stored_songs("json_extract(track,'$.tags') NOT IN ('{}','null')")
 
 
 def update_song_genres(rows: list[tuple]) -> None:

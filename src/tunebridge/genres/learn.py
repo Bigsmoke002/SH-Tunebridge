@@ -295,6 +295,7 @@ def recount() -> None:
     set_learned({t: _entry(r) for t, r in rows.items() if r["state"] == "confirmed"})
     try:                                                       # selbst Gelerntes ist kein Beleg für sich selbst
         for _, track, extra in store.tagged_songs():
+            # ohne Titel: Bei „(DnB Mix)“ gehören die Tags zum Original, über Drum & Bass sagen sie nichts
             c = classify(track["tags"], extra.get("genre_hint"))
             song = song_key((track.get("artists") or [""])[0], track.get("title") or "")
             for key, tag in _unknown(song, track["tags"], c.unmatched).items():
@@ -419,6 +420,8 @@ def _reclassify(only_tag: str | None) -> dict:
             reapply(track, extra)
         elif new := next((moves[k][old[:2]] for k in keys if old[:2] in moves.get(k, ())), None):
             track["genre"], track["subgenre"], track["niche"] = new
+        elif not t.genre:
+            reapply(track, extra)       # keine Tags – aber vielleicht nennt der Titel das Genre
         if not only_tag and not known_niche(track.get("niche")):
             track["niche"] = next((niches[k][1] for k in keys if k in niches and niches[k][0] == track["genre"]), None)
         return (track.get("genre"), track.get("subgenre"), track.get("niche")) != old
@@ -458,7 +461,7 @@ def _song_moves(own: dict[str, dict]) -> tuple[dict[str, dict], dict[str, tuple]
     moves: dict[str, dict] = {}
     niches: dict[str, tuple] = {}
     rows = []
-    for key, track, extra in store.tagged_songs():
+    for key, track, extra in store.stored_songs():
         dead = not known_niche(track.get("niche"))
         if key in own or not (v := _verdict(track, extra)):
             if dead:                     # Genre steht fest (von Hand, Tempo …) – nur die Nische fällt weg
@@ -479,7 +482,7 @@ def _song_moves(own: dict[str, dict]) -> tuple[dict[str, dict], dict[str, tuple]
 
 
 def reapply(track: dict, extra: dict | None) -> bool:
-    """Genre eines gespeicherten Songs aus seinen Tags neu berechnen (offline). True = geändert.
+    """Genre eines gespeicherten Songs aus Titel und Tags neu berechnen (offline). True = geändert.
     extra=None: Herkunft des bisherigen Genres unbekannt."""
     if not (v := _verdict(track, extra)) or v[0] == (track.get("genre"), track.get("subgenre"), track.get("niche")):
         return False
@@ -488,14 +491,14 @@ def reapply(track: dict, extra: dict | None) -> bool:
 
 
 def _verdict(track: dict, extra: dict | None):
-    """Was die Tags heute ergeben: ((Genre, Subgenre, Nische), Classification). None = das bisherige Genre gilt weiter."""
+    """Was Titel und Tags heute ergeben: ((Genre, Subgenre, Nische), Classification). None = das bisherige Genre gilt weiter."""
     from .classify import classify
 
     source = (extra or {}).get("genre_source")
     if source in _FIXED:
         return None
     # mit demselben Song-Genre der Dienste wie bei der Online-Bestimmung – sonst kippt das Ergebnis offline
-    c = classify(track.get("tags") or {}, (extra or {}).get("genre_hint"))
+    c = classify(track.get("tags") or {}, (extra or {}).get("genre_hint"), track.get("title"))
     if not c.genre and not c.niche:
         return None
     genre, sub, niche = track.get("genre"), c.subgenre, c.niche

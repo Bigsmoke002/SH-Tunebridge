@@ -69,7 +69,7 @@ def free_genre(t: dict) -> dict | None:
     tags = dict(mb)
     for k, v in tt.items():
         tags[k] = max(tags.get(k, 0), v)
-    c = classify(tags)
+    c = classify(tags, title=tr.title)
     if not c.genre or c.confidence < MIN_CONF:
         return None
     return {"genre": c.genre, "subgenre": c.subgenre, "confidence": round(float(c.confidence), 2),

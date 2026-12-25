@@ -256,3 +256,19 @@ IGNORED_TAGS = {
     "urban", "urban contemporary",        # ein Radioformat
     "ultra",                              # „(Ultra Slowed)“, ein Festival, ein Label
 }
+
+# Genre-Namen im Songtitel (genres/titles.py): „(DnB Mix)“ oder „[Hardtekk]“ gilt mehr als alle Tags. Einige Namen meinen dort
+# aber meist etwas anderes – die Fassung („(Acoustic)“, „(Disco Version)“), das Tempo („(Halftime Remix)“) oder einen Remixer
+# („(Memphis Remix)“). Sie bleiben ein starkes Tag, ebenso alles aus „Classical / Cinematic“ („(Piano Version)“).
+TITLE_VAGUE = {"acoustic", "alternative", "amen break", "anime", "bassline", "chill", "disco", "dreamscape", "dreamscape records",
+               "dreamy", "drift", "dub", "dungeon", "experimental", "funk", "glitch", "half time", "halftime", "hard drum",
+               "hard groove", "indie", "latin", "liquid", "memphis", "minimal", "pop", "rage", "singer-songwriter", "vocaloid"}
+# Auch Alltagswörter oder Teile von Namen, zusammen mit den Wörtern in classify._NO_SUFFIX („house“, „metal“, „wave“): Sie zählen
+# nur in einem Remix-Titel – „(House Mix)“, „MY EYES (Altare Remix) [Wave]“, aber nicht „Welcome to the (Jungle)“.
+TITLE_EVERYDAY = {"country", "grunge", "hardcore", "jazz", "jerk", "jump up", "jumpup", "riddim", "uptempo"}
+# Hinter einem Namen zählen von diesen nur wenige: „(Sully's House Mix)“ nennt das Genre, „(Daft Punk Remix)“ den Remixer.
+TITLE_AFTER_NAME = {"140", "drill", "grunge", "hardcore", "house", "jerk", "jungle", "riddim", "trap", "uptempo"}
+# „(Riddim Version)“ ist Reggae, „(Garage Mix)“ meist House, „(Uptempo Mix)“ nur schneller – diese brauchen „Remix“, „Edit“ …
+TITLE_REMIX_ONLY = {"garage", "hardcore", "riddim", "trap", "uptempo", "wave"}
+# … und im Reggae heißt jedes Instrumental „Riddim“.
+TITLE_ELSEWHERE = {"riddim": "Reggae / Dancehall"}

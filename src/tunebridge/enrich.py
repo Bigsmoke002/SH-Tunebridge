@@ -222,9 +222,11 @@ _SCENE = ((_TEKK, "hardtekk"), (re.compile(r"schranz", re.I), "schranz"))
 def title_tags(track: Track, hint: str | None = None) -> dict[str, float]:
     """Genre-Angaben im Titel des (schon geprüften) Songs: „(Hardtekk Remix)“, „- HardTekk“, „(techno & hardtekk)“.
     Szenen wie Tekk sind bei Last.fm kaum verschlagwortet – der Titel ist dann der beste Beleg.
+    Was der Titel ausdrücklich nennt, entscheidet in classify() allein; der Rest ist ein starkes Tag unter anderen.
     Nur Begriffe, die direkt auf eins unserer Genres zeigen; „Tekk“ in Titel/Künstlername zählt, solange
     das Dienst-Genre nicht klar woandershin zeigt (Vybz Kartel – „Tekk“ ist Dancehall)."""
     from .genres.classify import _family, _lookup, service_main
+    from .genres.titles import title_genres
     out: dict[str, float] = {}
     title = track.title or ""
     for m in _VERSION.finditer(title):
@@ -240,6 +242,8 @@ def title_tags(track: Track, hint: str | None = None) -> dict[str, float]:
             hit, conf = _lookup(key)
             if hit and conf >= 1.0 and hit[0] in TAXONOMY:
                 out[key] = 80.0
+    for name in title_genres(title):                # „(D&B)“, „(KROWW Dubstep Remix)“, „… Techno Remix“
+        out[name] = 80.0
     fam = _family(hint)
     if not service_main(hint) or (fam and "Techno" in fam):
         for rx, tag in _SCENE:
@@ -373,7 +377,9 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
     for k, v in title_tags(track, hint).items():
         tags[k] = max(tags.get(k, 0), v)
         steps.append(f"Titel/Künstler nennt das Genre: „{k}“")
-    c = classify(tags, hint)
+    c = classify(tags, hint, track.title)
+    if c.titled:
+        steps.append("Der Titel nennt das Genre selbst – es zählen nur Tags, die dazu passen")
     steps.append(f"Tags -> {c.genre}/{c.subgenre}/{c.niche} ({c.confidence})")
     source = "tags"
     # Song-Tags passen auf kein Genre (z. B. nur „germany“, „instrumental“), fehlen ganz oder sind uneindeutig
@@ -394,6 +400,8 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
             art_g = deezer_artist_genres(dz)
             for g in art_g[:2]:
                 fam |= fam_of(g)
+            if fam and c.titled:
+                fam |= c.scores.keys()      # Der Dienst meint das Original, der Remixer macht das Genre aus dem Titel
             if art_g:
                 steps.append(f"Künstler geprüft (Deezer, über Künstler + Titel): {', '.join(art_g)}")
             dropped, band = [], []
@@ -422,7 +430,7 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
             if dropped:
                 steps.append(f"Künstler-Tags verworfen (Namensvetter? passen nicht zu {', '.join(dict.fromkeys(x for x in [hint, *art_g[:2]] if x))}): "
                              f"{', '.join(dropped[:8])}")
-            c = classify(tags, hint)
+            c = classify(tags, hint, track.title)
             steps.append(f"+ Künstler-Tags -> {c.genre}/{c.subgenre} ({c.confidence})")
         except (httpx.HTTPError, LimitReached) as e:
             steps.append(f"Künstler-Tags: {e}")
@@ -435,7 +443,7 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
             if mb:
                 for k, v in mb.items():
                     tags[k] = tags.get(k, 0) + v
-                c = classify(tags, hint)
+                c = classify(tags, hint, track.title)
                 steps.append(f"+ MusicBrainz ({len(mb)} Tags) -> {c.genre}/{c.subgenre} ({c.confidence})")
 
         except (httpx.HTTPError, LimitReached, ValueError) as e:
@@ -444,7 +452,7 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
         dzg = dzg if dzg is not None else deezer_genres(dz)
         for g in dzg:
             tags.setdefault(g.lower(), 25.0)
-        c = classify(tags, hint)
+        c = classify(tags, hint, track.title)
         steps.append(f"+ Deezer-Genres {dzg or '(keine)'} -> {c.genre} ({c.confidence})")
     track.tags = tags
     track.genre, track.subgenre, track.niche = c.genre, c.subgenre, c.niche
@@ -469,7 +477,9 @@ def _enrich_online(rec: Recognition, retry: bool = False) -> tuple[Track, dict]:
     # unbekannte Tags merken -> daraus lernt die App neue Genres (nur lokal)
     try:
         from .genres import learn
-        learn.observe(learn.song_key((track.artists or [""])[0], track.title), tags, track.genre, classify(tags, hint).unmatched)
+        by_tags = classify(tags, hint)      # ohne Titel: Bei „(DnB Mix)“ gehören die unbekannten Tags zum Original
+        learn.observe(learn.song_key((track.artists or [""])[0], track.title), tags,
+                      by_tags.genre if c.titled else track.genre, by_tags.unmatched)
     except Exception as e:
         dbg.error("genre-lernen", "Tags konnten nicht gemerkt werden", e)
 

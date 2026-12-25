@@ -43,10 +43,10 @@ def _keys(t: Track) -> list[str]:
 
 
 # ------------------------------------------------------------------ Welche Songs?
-def _unsure(tags: dict, hint: str | None) -> bool:
+def _unsure(t: Track, hint: str | None) -> bool:
     """Nach den heutigen Regeln beurteilt – das gespeicherte Ergebnis kann von einer älteren Version stammen."""
-    c = classify(tags, hint)
-    return not c.genre or c.confidence <= UNSURE or contradicted(c.genre, hint)
+    c = classify(t.tags, hint, t.title)
+    return not c.genre or c.confidence <= UNSURE or (contradicted(c.genre, hint) and not c.titled)
 
 
 def _open() -> tuple[list[Track], int, int]:
@@ -62,7 +62,7 @@ def _open() -> tuple[list[Track], int, int]:
     for key, t, hint, source, ts in store.song_states() if consent.local("cache") else ():
         known.add(key)
         song = t.isrc or key                 # ein Song steht unter ISRC und Name im Speicher
-        if song in songs or song in recent or song in unknown or source in _FIXED or not _unsure(t.tags, hint) \
+        if song in songs or song in recent or song in unknown or source in _FIXED or not _unsure(t, hint) \
                 or genredb.lookup(t, own):
             continue
         if not _findable(t, hint) and mine.isdisjoint(_keys(t)):

@@ -986,9 +986,9 @@ def _similar(track: Track, limit: int):
     def row(cm):
         cand, m = cm
         try:
-            c = classify(lf.tags(cand) if lf else {})
+            c = classify(lf.tags(cand) if lf else {}, title=cand.title)
         except Exception:
-            c = classify({})
+            c = classify({}, title=cand.title)
         a = cand.artists[0] if cand.artists else ""
         return {"title": cand.title, "artists": cand.artists, "match": round(m, 2),
                 "genre": c.genre, "subgenre": c.subgenre,
@@ -1306,7 +1306,7 @@ class DiscoverReq(BaseModel):
 @app.post("/api/discover")
 def discover(req: DiscoverReq):
     base = Track(title=req.title.strip(), artists=[req.artist.strip()])
-    c = classify(_lastfm().tags(base) if config.opt("LASTFM_API_KEY") else {})   # ähnliche Songs gehen auch ohne Key
+    c = classify(_lastfm().tags(base) if config.opt("LASTFM_API_KEY") else {}, title=base.title)   # ähnliche Songs gehen auch ohne Key
     return {"genre": c.genre, "subgenre": c.subgenre, "confidence": c.confidence,
             "similar": _similar(base, req.limit)}
 

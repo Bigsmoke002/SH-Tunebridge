@@ -47,6 +47,12 @@ Der Updater installiert nur signierte Versionen.
 - **„(Ultra Slowed)“-Songs gelten nicht mehr als Punk** (Ogryzek – Glory, Willix – Shutdown Sequence). Vom Zusatz im Titel
   blieb „Ultra“ übrig, und so heißt im Genre-Katalog ein Punk-Stil aus den Niederlanden. Das Wort zählt jetzt wie „Slowed“
   nicht mehr als Genre, auch nicht als Tag. Gespeicherte Songs ändern sich auch hier erst mit „Neu einordnen“.
+- **Nennt ein Remix sein Genre im Titel, dann gilt es.** Angaben wie „(DnB Mix)“, „(Schranz Edit)“ oder „[Hardtekk]“ waren
+  bisher nur ein Hinweis unter mehreren, und die Tags des Originals überstimmten sie oft: Franky Nuts – I Won't Die (DnB
+  Mix) stand unter Dubstep, GHOSTEMANE – Venom (KROWW Dubstep Remix) unter Hip-Hop. Jetzt gewinnt der Titel, und die Tags
+  bestimmen höchstens noch die Unterart. So bekommen auch Remixe ein Genre, die kein Dienst kennt. Künstlernamen wie in
+  „(Daft Punk Remix)“ zählen nicht, und „(Acoustic)“ oder „(Piano Version)“ nennen nur die Fassung. Gespeicherte Songs
+  ändern sich auch hier erst mit „Neu einordnen“.
 - **Neu: Songs mit unsicherem Genre neu nachschlagen** (*Einstellungen › Gelernte Genres*). Von manchen Songs weiß die App
   nur „Electronic“ oder gar nichts. Der neue Knopf fragt Deezer, Apple, MusicBrainz und Last.fm noch einmal nach ihnen. In
   einer Stichprobe mit 40 grob eingeordneten Songs bekamen 14 ein genaueres Genre, meist Dubstep, House oder Phonk. Auch

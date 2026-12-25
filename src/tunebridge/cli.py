@@ -42,7 +42,7 @@ def genre(query: str = typer.Argument(..., help='"Künstler - Titel"')):
 
     tr = _parse(query)
     tags = LastFM().tags(tr)
-    c = classify_tags(tags)
+    c = classify_tags(tags, title=tr.title)
     con.print(f"[bold]{tr}[/]")
     con.print(f"  Genre:    [green]{c.genre or '?'}[/]")
     con.print(f"  Subgenre: [cyan]{c.subgenre or '–'}[/]  (Sicherheit {c.confidence:.0%})")
@@ -58,11 +58,11 @@ def similar(query: str = typer.Argument(..., help='"Künstler - Titel"'),
 
     lf = LastFM()
     tr = _parse(query)
-    base = classify_tags(lf.tags(tr))
+    base = classify_tags(lf.tags(tr), title=tr.title)
     con.print(f"[bold]{tr}[/] → {base.genre or '?'} / {base.subgenre or '–'}\n")
     t = Table("Match", "Song", "Genre", "Subgenre")
     for cand, m in lf.similar(tr, limit=limit):
-        c = classify_tags(lf.tags(cand))
+        c = classify_tags(lf.tags(cand), title=cand.title)
         if same_sub and (c.subgenre != base.subgenre or not c.subgenre):
             continue
         t.add_row(f"{m:.2f}", str(cand), c.genre or "?", c.subgenre or "–")
@@ -81,7 +81,7 @@ def classify(library: Path):
         for i, tr in enumerate(all_tracks, 1):
             st.update(f"{i}/{len(all_tracks)}  {tr}")
             tr.tags = lf.tags(tr)  # gecacht in der DB
-            c = classify_tags(tr.tags)
+            c = classify_tags(tr.tags, title=tr.title)
             tr.genre, tr.subgenre = c.genre, c.subgenre
     lib.save(library)
     con.print(f"[green]Fertig:[/] {len(all_tracks)} Songs eingeordnet → {library}")

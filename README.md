@@ -343,8 +343,10 @@ Titel/Künstler/Dauer. Remix/VIP/Edit wird **nicht** mit dem Original verwechsel
 ## Genre-Erkennung
 - `genres/taxonomy.py`: Genre-Baum mit Tag-Synonymen – hier Subgenres ergänzen.
 - `genres/classify.py`: gewichtete Tags → Genre/Subgenre + Sicherheit.
-- Quellen: **Last.fm**, **MusicBrainz** (Song + geprüfter Künstler), Apple-/Deezer-Genres (fertig),
-  Genre-Angaben im Titel („(Hardtekk Remix)“).
+- `genres/titles.py`: Genre-Angaben im Titel. Nennt ein Remix sein Genre selbst („(Hardtekk Remix)“, „(DnB Mix)“),
+  gilt es vor allen Tags; die gehören oft zum Original. „(Acoustic)“ nennt nur die Fassung und bleibt ein Hinweis
+  unter mehreren.
+- Quellen: **Last.fm**, **MusicBrainz** (Song + geprüfter Künstler), Apple-/Deezer-Genres (fertig).
 - **Eigene Einordnungen** (`genredb.py`, Seite *Genres prüfen*): Playlists einordnen lassen (App-Ergebnis,
   Genre-Name der Playlist – nur lokal ausgewertet –, optional eine KI, die nur Künstler/Titel/Album/Tempo sieht),
   Vorschläge bestätigen oder korrigieren; im Song-Detail „Genre festlegen“. Eigene Einordnungen gelten sofort.
