@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import secrets
+import threading
 import time
 from urllib.parse import urlencode
 
@@ -58,7 +59,9 @@ class Spotify(Provider):
 
     def __init__(self):
         self.tok: dict = {}
+        self._tok_lock = threading.RLock()      # erneuern, neu anmelden und abmelden: immer nur einer
         self._login: dict = {}
+        self._fresh: set[str] = set()           # gerade angelegt, also noch leer
         p = _TOKEN()
         if p.exists():
             try:
@@ -105,9 +108,10 @@ class Spotify(Provider):
             self._login["state"] = "failed"
             raise SpotifyError(f"Spotify lehnt ab: {r.text[:200]}")
         d = r.json()
-        self.tok = {"access_token": d["access_token"], "refresh_token": d.get("refresh_token"),
-                    "expires": time.time() + d.get("expires_in", 3600) - 60}
-        self._save()
+        with self._tok_lock:
+            self.tok = {"access_token": d["access_token"], "refresh_token": d.get("refresh_token"),
+                        "expires": time.time() + d.get("expires_in", 3600) - 60}
+            self._save()
         try:                                      # Anmeldung ok heißt nicht, dass Spotify Zugriff erlaubt (z. B. Premium)
             self._req("GET", "/me")
         except SpotifyError as e:
@@ -124,23 +128,27 @@ class Spotify(Provider):
         return st
 
     def logout(self) -> None:
-        _TOKEN().unlink(missing_ok=True)
-        self.tok, self._login = {}, {}
+        with self._tok_lock:                    # läuft gerade ein Erneuern, würde es den Zugang sonst wieder anlegen
+            _TOKEN().unlink(missing_ok=True)
+            self.tok, self._login = {}, {}
 
     def _access(self) -> str:
-        if not self.tok.get("access_token"):
-            raise SpotifyError("Spotify ist nicht verbunden")
-        if time.time() > self.tok.get("expires", 0) and self.tok.get("refresh_token"):
-            r = httpx.post("https://accounts.spotify.com/api/token", timeout=20, data={
-                "grant_type": "refresh_token", "refresh_token": self.tok["refresh_token"],
-                "client_id": self.client_id()})
-            if r.status_code >= 400:
-                raise SpotifyError("Spotify-Anmeldung abgelaufen – bitte neu verbinden")
-            d = r.json()
-            self.tok.update(access_token=d["access_token"], expires=time.time() + d.get("expires_in", 3600) - 60,
-                            refresh_token=d.get("refresh_token") or self.tok["refresh_token"])
-            self._save()
-        return self.tok["access_token"]
+        """Gültiges Token. Ist es abgelaufen, erneuert es nur einer – die anderen warten und nehmen das neue
+        (ohne Client-Secret gilt auch bei Spotify jedes Refresh-Token nur einmal)."""
+        with self._tok_lock:
+            if not self.tok.get("access_token"):
+                raise SpotifyError("Spotify ist nicht verbunden")
+            if time.time() > self.tok.get("expires", 0) and self.tok.get("refresh_token"):
+                r = httpx.post("https://accounts.spotify.com/api/token", timeout=20, data={
+                    "grant_type": "refresh_token", "refresh_token": self.tok["refresh_token"],
+                    "client_id": self.client_id()})
+                if r.status_code >= 400:
+                    raise SpotifyError("Spotify-Anmeldung abgelaufen – bitte neu verbinden")
+                d = r.json()
+                self.tok.update(access_token=d["access_token"], expires=time.time() + d.get("expires_in", 3600) - 60,
+                                refresh_token=d.get("refresh_token") or self.tok["refresh_token"])
+                self._save()
+            return self.tok["access_token"]
 
     def _req(self, method: str, path: str, **kw) -> dict:
         for _ in range(3):
@@ -246,13 +254,26 @@ class Spotify(Provider):
 
     # ------------------------------------------------------------ Schreiben
     def create_playlist(self, name: str, description: str = "") -> str:
-        return self._req("POST", "/me/playlists", json={
+        pid = self._req("POST", "/me/playlists", json={
             "name": name, "public": False, "description": description or "Erstellt mit SH-Tunebridge"})["id"]
+        self._fresh.add(pid)
+        return pid
+
+    def _item_ids(self, pid: str) -> set[str]:
+        ids = set()
+        for i in self._pages(f"/playlists/{pid}/items", limit=50):
+            t = i.get("item") or i.get("track") or {}
+            ids |= {t.get("id"), (t.get("linked_from") or {}).get("id")}     # im eigenen Land ersetzte Fassung
+        return ids - {None}
 
     def add_to_playlist(self, playlist_id: str, tracks: list[Track]) -> None:
-        uris = [f"spotify:track:{t.ids['spotify']}" for t in tracks if t.ids.get("spotify")]
-        for i in range(0, len(uris), 100):
-            self._req("POST", f"/playlists/{playlist_id}/items", json={"uris": uris[i:i + 100]})
+        """Fügt nur hinzu, was noch fehlt – Spotify selbst nimmt Doppelte an, z. B. beim Fortsetzen nach einem Abbruch."""
+        have = set() if playlist_id in self._fresh else self._item_ids(playlist_id)
+        self._fresh.discard(playlist_id)
+        ids = list(dict.fromkeys(i for t in tracks if (i := t.ids.get("spotify")) and i not in have))
+        for i in range(0, len(ids), 100):
+            self._req("POST", f"/playlists/{playlist_id}/items",
+                      json={"uris": [f"spotify:track:{x}" for x in ids[i:i + 100]]})
 
     def like(self, tracks: list[Track]) -> None:
         uris = [f"spotify:track:{t.ids['spotify']}" for t in tracks if t.ids.get("spotify")]

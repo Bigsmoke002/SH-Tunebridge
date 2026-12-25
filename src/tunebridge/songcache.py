@@ -106,7 +106,7 @@ def backfill() -> int:
             continue
         tr = Track(**{k: v for k, v in t.items() if k in Track.__dataclass_fields__})
         keep = {k: v for k, v in x.items() if k not in ("cached", "speed", "version", "engines",
-                                                        "agreement", "alternatives", "local")}
+                                                        "agreement", "alternatives", "local", "fp")}
         store.song_put(keys(tr), t, keep)
         n += 1
     store.meta_set("songcache_backfill", "1")

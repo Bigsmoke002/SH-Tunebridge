@@ -17,8 +17,10 @@ from dataclasses import asdict
 from . import store
 from .models import Track
 from .providers import get_provider
+from .providers.base import Rest
 
 _jobs: dict[str, dict] = {}
+MISS_DAYS = 7           # so lange gilt „nicht gefunden“: Dienste bekommen neue Songs, und die Suche hier wird besser
 
 
 def sources() -> list[dict]:
@@ -59,7 +61,7 @@ def _genres_first(job: dict) -> None:
 
 def _match(prov, t: Track) -> Track | None:
     ns, key = f"match:{prov.name}", store.track_key(t)
-    hit = store.cache_get(ns, key)
+    hit = store.cache_get(ns, key) or store.cache_get(ns, key, max_age=MISS_DAYS * 86400)     # {} = nicht gefunden
     if hit is not None:
         return Track(**hit) if hit else None
     m = prov.find(t)
@@ -67,12 +69,18 @@ def _match(prov, t: Track) -> Track | None:
     return m
 
 
+def _name(t: Track) -> dict:
+    return {"title": t.title, "artist": ", ".join(t.artists)}
+
+
 def _run(job: dict) -> None:
     try:
         if job["src"] == "link" and job["dst"] == "local":
             _genres_first(job)
         job["state"] = "loading"
-        tracks = load(job["src"], job["src_id"])
+        tracks = job.get("tracks")
+        if tracks is None:
+            tracks = load(job["src"], job["src_id"])
         job["total"] = len(tracks)
         found, missing = [], []
         if job["dst"] == "local":
@@ -84,9 +92,10 @@ def _run(job: dict) -> None:
             found = tracks
         else:
             prov = get_provider(job["dst"])
-            if not getattr(prov, "can_write", lambda: True)():
+            if not job.get("dry") and not getattr(prov, "can_write", lambda: True)():
                 raise PermissionError(f"{getattr(prov, 'title', job['dst'])} ist nur zum Lesen verbunden – bitte zuerst das Schreibrecht erteilen")
             job["state"] = "matching"
+            src = {}                        # Treffer -> Song der Quelle: Meldungen nennen deine Titel, nicht die des Dienstes
             for i, t in enumerate(tracks):
                 if job["cancel"]:
                     raise InterruptedError
@@ -103,25 +112,36 @@ def _run(job: dict) -> None:
                         missing += tracks[i:]
                         break
                 (found.append(m) if m else missing.append(t))
+                src[id(m)] = t
                 job["done"] = i + 1
             job["state"] = "adding"
-            if job["like"]:
-                prov.like(found)
+            if job.get("dry"):
+                rest = None
+            elif job["like"]:
+                rest = prov.like(found)
             else:
                 pid = job.get("dst_pid") or prov.create_playlist(job["name"])
                 job["url"] = getattr(prov, "playlist_url", lambda x: None)(pid)
                 try:
-                    prov.add_to_playlist(pid, found)
+                    rest = prov.add_to_playlist(pid, found)
                 except Exception as e:
                     if not job.get("dst_pid"):
                         job["dst_pid_created"] = pid
                     raise RuntimeError(f"{e} (Die Playlist ist schon angelegt. Wähle später „Vorhandene“ und "
                                        f"diese Playlist, dann geht es dort weiter)") from e
                 job["url"] = getattr(prov, "playlist_url", lambda x: None)(pid) or job.get("url")
-        job.update(state="done", found=len(found),
-                   missing=[{"title": t.title, "artist": ", ".join(t.artists)} for t in missing])
+            rest = rest or Rest()
+            out = {id(m) for m in (*rest.gone, *rest.full)}
+            found = [m for m in found if id(m) not in out]
+            missing += [src[id(m)] for m in rest.gone]
+            if rest.full:
+                job.update(left=[_name(src[id(m)]) for m in rest.full],
+                           left_why=f"{prov.title} nimmt höchstens {rest.limit} Songs je Playlist an")
+        job.update(state="done", found=len(found), missing=[_name(t) for t in missing])
         from . import debuglog as dbg
-        (dbg.problem if missing else dbg.event)("übertragen", f"Fertig: {len(found)} gefunden, {len(missing)} fehlen",
+        left = len(job.get("left") or [])
+        (dbg.problem if missing or left else dbg.event)("übertragen", f"Fertig: {len(found)} gefunden, {len(missing)} fehlen"
+                                                + (f", {left} passten nicht mehr hinein" if left else ""),
                                                 fehlend=[f"{', '.join(t.artists)} – {t.title}" for t in missing][:50])
     except InterruptedError:
         job["state"] = "cancelled"
@@ -132,17 +152,19 @@ def _run(job: dict) -> None:
     job["finished"] = time.time()
 
 
-def start(src: str, src_id: str, dst: str, name: str, like: bool = False, dst_pid: str = "") -> str:
+def start(src: str, src_id: str, dst: str, name: str, like: bool = False, dst_pid: str = "",
+          tracks: list[Track] | None = None, dry: bool = False) -> str:
+    """tracks: Songs direkt mitgeben statt aus src/src_id lesen. dry: nur suchen, beim Dienst nichts anlegen."""
     jid = uuid.uuid4().hex[:10]
     _jobs[jid] = {"id": jid, "src": src, "src_id": src_id, "dst": dst, "name": name, "like": like, "dst_pid": dst_pid,
-                  "state": "queued", "done": 0, "total": 0, "cancel": False, "started": time.time()}
+                  "tracks": tracks, "dry": dry, "state": "queued", "done": 0, "total": 0, "cancel": False, "started": time.time()}
     threading.Thread(target=_run, args=(_jobs[jid],), daemon=True).start()
     return jid
 
 
 def job(jid: str) -> dict | None:
     j = _jobs.get(jid)
-    return {k: v for k, v in j.items() if k != "cancel"} if j else None
+    return {k: v for k, v in dict(j).items() if k not in ("cancel", "tracks")} if j else None
 
 
 def cancel(jid: str) -> None:

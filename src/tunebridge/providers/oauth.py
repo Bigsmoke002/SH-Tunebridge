@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import secrets
+import threading
 import time
 from urllib.parse import urlencode
 
@@ -42,6 +43,7 @@ class OAuthProvider(Provider):
 
     def __init__(self):
         self.tok: dict = {}
+        self._tok_lock = threading.RLock()      # erneuern, neu anmelden und abmelden: immer nur einer
         self._login: dict = {}
         self._acc: str | None = None
         p = self._path()
@@ -122,11 +124,12 @@ class OAuthProvider(Provider):
             self._login.update(state="failed", error=r.text[:200])
             raise OAuthError(f"{self.title} lehnt ab: {r.text[:200]}")
         d = r.json()
-        self.tok = {"access_token": d["access_token"], "refresh_token": d.get("refresh_token"),
-                    "expires": time.time() + int(d.get("expires_in") or 3600) - 60, "scope": d.get("scope") or ""}
-        self._save()
-        self._acc = None
-        self._login = {"state": "connected"}
+        with self._tok_lock:
+            self.tok = {"access_token": d["access_token"], "refresh_token": d.get("refresh_token"),
+                        "expires": time.time() + int(d.get("expires_in") or 3600) - 60, "scope": d.get("scope") or ""}
+            self._save()
+            self._acc = None
+            self._login = {"state": "connected"}
 
     def fail_login(self, msg: str) -> None:
         self._login.update(state="failed", error=msg)
@@ -138,24 +141,28 @@ class OAuthProvider(Provider):
         return st
 
     def logout(self) -> None:
-        self._path().unlink(missing_ok=True)
-        self.tok, self._login, self._acc = {}, {}, None
+        with self._tok_lock:                    # läuft gerade ein Erneuern, würde es den Zugang sonst wieder anlegen
+            self._path().unlink(missing_ok=True)
+            self.tok, self._login, self._acc = {}, {}, None
 
     def _access(self) -> str:
-        if not self.tok.get("access_token"):
-            raise OAuthError(f"{self.title} ist nicht verbunden")
-        if time.time() > self.tok.get("expires", 0):
-            if not self.tok.get("refresh_token"):
-                raise OAuthError(f"{self.title}-Anmeldung abgelaufen – bitte neu verbinden")
-            r = httpx.post(self.TOKEN_URL, timeout=20, headers={"Accept": "application/json"}, data={
-                "grant_type": "refresh_token", "refresh_token": self.tok["refresh_token"], **self._client_auth()})
-            if r.status_code >= 400:
-                raise OAuthError(f"{self.title}-Anmeldung abgelaufen – bitte neu verbinden")
-            d = r.json()
-            self.tok.update(access_token=d["access_token"], expires=time.time() + int(d.get("expires_in") or 3600) - 60,
-                            refresh_token=d.get("refresh_token") or self.tok["refresh_token"])   # SoundCloud: nur einmal gültig
-            self._save()
-        return self.tok["access_token"]
+        """Gültiges Token. Ist es abgelaufen, erneuert es nur einer – die anderen warten und nehmen das neue:
+        Ein Refresh-Token gilt bei SoundCloud nur einmal, zweimal benutzt kann die Anmeldung ungültig werden."""
+        with self._tok_lock:
+            if not self.tok.get("access_token"):
+                raise OAuthError(f"{self.title} ist nicht verbunden")
+            if time.time() > self.tok.get("expires", 0):
+                if not self.tok.get("refresh_token"):
+                    raise OAuthError(f"{self.title}-Anmeldung abgelaufen – bitte neu verbinden")
+                r = httpx.post(self.TOKEN_URL, timeout=20, headers={"Accept": "application/json"}, data={
+                    "grant_type": "refresh_token", "refresh_token": self.tok["refresh_token"], **self._client_auth()})
+                if r.status_code >= 400:
+                    raise OAuthError(f"{self.title}-Anmeldung abgelaufen – bitte neu verbinden")
+                d = r.json()
+                self.tok.update(access_token=d["access_token"], expires=time.time() + int(d.get("expires_in") or 3600) - 60,
+                                refresh_token=d.get("refresh_token") or self.tok["refresh_token"])
+                self._save()
+            return self.tok["access_token"]
 
     def connected(self) -> bool:
         if not self.tok.get("access_token") or not self.configured():

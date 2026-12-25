@@ -7,6 +7,7 @@ Die Ziel-Playlists sammeln Songs, bis sie per Provider auf eine Plattform
 from __future__ import annotations
 
 import json
+import re
 import socket
 import sqlite3
 import os
@@ -308,6 +309,17 @@ def track_key(t: Track) -> str:
     return t.isrc or f"{name_key(t.artist)}|{name_key(t.title)}"
 
 
+def old_import_keys(t: Track) -> list[str]:
+    """Kennungen, unter denen ein Import bis v0.14.0 denselben Song abgelegt hat: Er machte aus „Chase & Status“ zwei
+    Künstler, die Kennung wurde „chase status|…“ statt „chase and status|…“. Dateien trennten an „ & “, Apple-Links an
+    jedem „&“ („&ME“). Leer = kein Unterschied."""
+    from .matching import name_key
+    if t.isrc or "&" not in t.artist:
+        return []
+    names = {re.sub(r"\s&\s", " ", t.artist), t.artist.replace("&", " ")}
+    return sorted({f"{name_key(a)}|{name_key(t.title)}" for a in names} - {track_key(t)})
+
+
 def _t(raw: str) -> Track:
     return Track(**json.loads(raw))
 
@@ -554,8 +566,11 @@ def playlist_overview(top: int = 3, covers: int = 4) -> list[dict]:
 
 def add_to_playlist(name: str, track: Track) -> bool:
     """True = neu hinzugefügt, False = war schon drin."""
+    old = old_import_keys(track)
     with _conn() as c:
         c.execute("INSERT OR IGNORE INTO playlists(name, created) VALUES(?,?)", (name, time.time()))
+        if any(c.execute("SELECT 1 FROM entries WHERE playlist=? AND key=?", (name, k)).fetchone() for k in old):
+            return False
         cur = c.execute("INSERT OR IGNORE INTO entries(playlist,track,key,ts,host) VALUES(?,?,?,?,?)",
                         (name, json.dumps(asdict(track), ensure_ascii=False), track_key(track), time.time(), HOST))
         return cur.rowcount == 1
@@ -756,6 +771,12 @@ def fp_add(ref: str, hashes: list[tuple[int, int]]) -> None:
         if n > FP_PER_REF:
             c.execute("DELETE FROM fingerprints WHERE rowid IN (SELECT rowid FROM fingerprints WHERE ref=? "
                       "ORDER BY rowid LIMIT ?)", (ref, n - FP_PER_REF))
+
+
+def fp_forget(refs: list[str]) -> int:
+    """Fingerabdrücke zu diesen Kennungen löschen („Falsch erkannt“). -> Anzahl Hashes."""
+    with _conn() as c:
+        return c.execute(f"DELETE FROM fingerprints WHERE ref IN ({','.join('?' * len(refs))})", refs).rowcount
 
 
 def fp_lookup(hashes: list[int]) -> list[tuple[int, str, int]]:

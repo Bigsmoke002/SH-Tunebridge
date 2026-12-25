@@ -383,6 +383,7 @@ async def listen(req: ListenReq):
     if fp_args and not unsure:
         try:
             await asyncio.to_thread(localfp.remember, *fp_args)
+            extra["fp"] = localfp.ref_for(*fp_args[:2])      # damit „Falsch erkannt“ genau diesen wieder vergisst
         except Exception as e:
             dbg.error("lokal", "Fingerabdruck nicht gespeichert", e)
     if not track.genre and cons["misses"]:
@@ -434,15 +435,16 @@ async def recognition_verdict(rid: int, req: VerdictReq):
     track, extra = got
     _, fp_args = _UNSURE.pop(rid, (0.0, None))
     if not req.ok:
+        n = await asyncio.to_thread(localfp.forget, track, extra)
         store.delete_recognition(rid)
         dbg.event("erkennen", "Als falsch markiert – aus dem Verlauf entfernt", song=f"{track.artist} – {track.title}",
-                  motor=extra.get("engines"))
+                  motor=extra.get("engines"), fingerabdruck_hashes_geloescht=n)
         return {"ok": True, "deleted": True}
     learned = False
     if fp_args:
         try:
             await asyncio.to_thread(localfp.remember, *fp_args)
-            learned = True
+            extra["fp"], learned = localfp.ref_for(*fp_args[:2]), True
         except Exception as e:  # noqa: BLE001
             dbg.error("lokal", "Fingerabdruck nicht gespeichert", e)
     extra.pop("unsure", None)
@@ -461,9 +463,11 @@ async def recognition_refresh(rid: int):
     t, old = got
     rec = songcache.as_recognition(t, old)
     track, extra = await asyncio.to_thread(enrich, rec, True)
-    for k in ("engines", "agreement", "alternatives", "version", "speed"):
+    for k in ("engines", "agreement", "alternatives", "version", "speed", "unsure", "confirmed", "handy"):
         if k in old:
             extra[k] = old[k]
+    if ref := old.get("fp") or (old.get("local") or {}).get("ref"):
+        extra["fp"] = ref                 # Fingerabdruck dieser Aufnahme – für „Falsch erkannt“
     store.update_recognition(rid, asdict(track), extra)
     return _payload(rid)
 

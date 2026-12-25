@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -143,14 +144,14 @@ private fun Main(toast: (String) -> Unit) {
                 composable(Tab.Discover.route) { de.bs002.tunebridge.ui.screens.DiscoverScreen(dnav) }
                 composable("discover/artist/{id}?also={also}", enterTransition = { slide() }, popExitTransition = { slideOut() },
                     arguments = listOf(androidx.navigation.navArgument("also") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null })) {
-                    de.bs002.tunebridge.ui.screens.DiscoverArtistScreen(Uri.decode(it.arguments?.getString("id").orEmpty()),
-                        Uri.decode(it.arguments?.getString("also").orEmpty()).split(",").filter { a -> a.isNotBlank() }, dnav, back = { nav.popBackStack() })
+                    de.bs002.tunebridge.ui.screens.DiscoverArtistScreen(it.arg("id"),
+                        it.arg("also").split(",").filter { a -> a.isNotBlank() }, dnav, back = { nav.popBackStack() })
                 }
                 composable("discover/album/{id}", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
-                    de.bs002.tunebridge.ui.screens.DiscoverAlbumScreen(Uri.decode(it.arguments?.getString("id").orEmpty()), dnav, back = { nav.popBackStack() })
+                    de.bs002.tunebridge.ui.screens.DiscoverAlbumScreen(it.arg("id"), dnav, back = { nav.popBackStack() })
                 }
                 composable("discover/name/{name}", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
-                    de.bs002.tunebridge.ui.screens.DiscoverArtistByName(Uri.decode(it.arguments?.getString("name").orEmpty()), dnav, back = { nav.popBackStack() })
+                    de.bs002.tunebridge.ui.screens.DiscoverArtistByName(it.arg("name"), dnav, back = { nav.popBackStack() })
                 }
                 composable("stats", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
                     StatsScreen(back = { nav.popBackStack() }, openSong = { uid -> nav.navigate("song/${Uri.encode(uid)}") })
@@ -163,26 +164,26 @@ private fun Main(toast: (String) -> Unit) {
                     SettingsScreen(openPair = { nav.navigate("pair") }, openPc = { nav.navigate("pc/${Uri.encode(it)}") }, openPrivacy = { nav.navigate("privacy") }, toast = toast)
                 }
                 composable("pc/{id}", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
-                    PcScreen(Uri.decode(it.arguments?.getString("id").orEmpty()), back = { nav.popBackStack() }, toast = toast)
+                    PcScreen(it.arg("id"), back = { nav.popBackStack() }, toast = toast)
                 }
                 composable("song/{uid}", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
-                    SongScreen(Uri.decode(it.arguments?.getString("uid").orEmpty()), back = { nav.popBackStack() },
+                    SongScreen(it.arg("uid"), back = { nav.popBackStack() },
                         openSimilar = { t -> App.similarSeed.value = t; nav.navigate("similar") },
                         openVersions = { t -> App.versionsSeed.value = t; nav.navigate("versions") },
                         openArtist = { n -> nav.navigate("discover/name/${Uri.encode(n)}") })
                 }
                 composable("playlist/{pc}/{name}", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
-                    PlaylistScreen(Uri.decode(it.arguments?.getString("pc").orEmpty()), Uri.decode(it.arguments?.getString("name").orEmpty()), back = { nav.popBackStack() },
+                    PlaylistScreen(it.arg("pc"), it.arg("name"), back = { nav.popBackStack() },
                         openSimilar = { t -> App.similarSeed.value = t; nav.navigate("similar") },
                         openVersions = { t -> App.versionsSeed.value = t; nav.navigate("versions") },
-                        openSet = { nav.navigate("setplan/${Uri.encode(Uri.decode(it.arguments?.getString("pc").orEmpty()))}/${Uri.encode(Uri.decode(it.arguments?.getString("name").orEmpty()))}") },
+                        openSet = { nav.navigate("setplan/${Uri.encode(it.arg("pc"))}/${Uri.encode(it.arg("name"))}") },
                         renamed = { n ->
-                            val pcArg = Uri.decode(it.arguments?.getString("pc").orEmpty())
+                            val pcArg = it.arg("pc")
                             nav.popBackStack(); nav.navigate("playlist/${Uri.encode(pcArg)}/${Uri.encode(n)}")
                         })
                 }
                 composable("setplan/{pc}/{name}", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
-                    SetPlanScreen(Uri.decode(it.arguments?.getString("pc").orEmpty()), Uri.decode(it.arguments?.getString("name").orEmpty()), back = { nav.popBackStack() })
+                    SetPlanScreen(it.arg("pc"), it.arg("name"), back = { nav.popBackStack() })
                 }
                 composable("mix", enterTransition = { slide() }, popExitTransition = { slideOut() }) { MixScreen(back = { nav.popBackStack() }) }
                 composable("similar", enterTransition = { slide() }, popExitTransition = { slideOut() }) {
@@ -202,6 +203,9 @@ private fun Main(toast: (String) -> Unit) {
         if (tab != null) BottomBar(tab) { nav.go(it) }
     }
 }
+
+/** Angabe aus der Adresse einer Seite. Die Navigation hat sie schon zurückverwandelt – ein zweites Mal macht „100% Party“ kaputt. */
+internal fun NavBackStackEntry.arg(name: String): String = arguments?.getString(name).orEmpty()
 
 private fun slide(): EnterTransition = slideInHorizontally { it / 5 } + fadeIn()
 private fun slideOut(): ExitTransition = slideOutHorizontally { it / 5 } + fadeOut()

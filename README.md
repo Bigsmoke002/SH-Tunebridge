@@ -318,6 +318,8 @@ Speicherort: `<Daten>/llm` (änderbar über `TUNEBRIDGE_MODELS_DIR`).
 uv run tunebridge --help
 uv run tunebridge genre "Netsky - Come Alive"
 uv run tunebridge similar "Netsky - Come Alive" --same-sub
+uv run tunebridge export tidal                                  # Playlists und Likes als JSON (App vorher beenden)
+uv run tunebridge transfer data/exports/tidal.json spotify      # Probelauf; mit --no-dry-run wirklich übertragen
 uv run pytest
 ```
 
@@ -325,8 +327,8 @@ uv run pytest
 ```
 Quelle --export--> data/exports/<quelle>.json --classify--> (Genres)
                           |                          \--split--> Genre-Playlists
-                          \--transfer --to <ziel> --> Suche + Abgleich --> Ziel-Playlists
-                                                       unsichere Treffer -> Report zum Prüfen
+                          \--transfer <ziel> --> Suche + Abgleich --> Ziel-Playlists
+                                                  nicht Gefundenes -> Liste zum Prüfen
 ```
 Abgleich (`matching.py`): **ISRC** zuerst (exakt), sonst Fuzzy-Vergleich von
 Titel/Künstler/Dauer. Remix/VIP/Edit wird **nicht** mit dem Original verwechselt.

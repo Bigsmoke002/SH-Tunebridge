@@ -180,8 +180,8 @@ def _deezer(kind: str, i: str) -> tuple[str, list[Track]]:
 
 
 def _spotify_artists(raw: str) -> list[str]:
-    clean = (raw or "").replace("\xa0", " ")
-    return [a.strip() for a in clean.split(",") if a.strip()]
+    """Zwischen zwei Künstlern steht ein Komma mit geschütztem Leerzeichen, in „Tyler, The Creator“ ein normales."""
+    return [a.replace("\xa0", " ").strip() for a in (raw or "").split(",\xa0") if a.strip()]
 
 
 def _spotify_cover(entity: dict) -> str | None:
@@ -286,6 +286,17 @@ def _iso_dur_ms(raw: str | None) -> int | None:
     return sec * 1000 if sec else None
 
 
+def _apple_artists(song: dict) -> list[str]:
+    """Apple schreibt „SZA & King Gizzard & The Lizard Wizard“ und nennt daneben (Verweise zu den Künstlern) die Namen
+    einzeln. Sind das wirklich alle, gelten sie – sonst bleibt die Angabe, wie sie ist (es kann ein Duo sein)."""
+    whole = str(song.get("artistName") or "").strip()
+    names = [str(x.get("title") or "").strip() for x in song.get("subtitleLinks") or [] if isinstance(x, dict)]
+    flat = (lambda s: re.sub(r"[\s,&]+", " ", s).strip())
+    if names and all(names) and flat(" ".join(names)) == flat(whole):
+        return names
+    return [whole] if whole else []
+
+
 def _apple_playlist(i: str, url: str = "") -> tuple[str, list[Track]]:
     """Öffentliche Apple-Music-Playlist aus den eingebetteten Web-Metadaten (ohne Login, bis 100 Songs)."""
     target = url if url and "music.apple.com" in url else f"https://music.apple.com/de/playlist/x/{i}"
@@ -333,11 +344,10 @@ def _apple_playlist(i: str, url: str = "") -> tuple[str, list[Track]]:
                     key = sid or f"{artist.lower()}|{title.lower()}"
                     if title and key not in seen:
                         seen.add(key)
-                        arts = [a.strip() for a in re.split(r"\s*(?:,|&)\s*", artist) if a.strip()] if artist else []
                         dur = o.get("duration")
                         tracks.append(Track(
                             title=title,
-                            artists=arts,
+                            artists=_apple_artists(o),
                             duration_ms=int(dur) if isinstance(dur, (int, float)) and dur > 0 else None,
                             ids={"apple": sid} if sid else {},
                         ))

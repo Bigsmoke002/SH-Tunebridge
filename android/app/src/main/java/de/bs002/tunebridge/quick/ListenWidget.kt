@@ -23,13 +23,13 @@ class ListenWidget : AppWidgetProvider() {
         private fun views(ctx: Context) = RemoteViews(ctx.packageName, R.layout.widget_listen).apply {
             setOnClickPendingIntent(R.id.w_mic, pending(ctx, false, 10))
             setOnClickPendingIntent(R.id.w_sys, pending(ctx, true, 11))
-            val last = runCatching { App.repo.history.value.firstOrNull() }.getOrNull()
-            setTextViewText(R.id.w_last, last?.let { "${it.track.title} · ${it.track.artist}" } ?: "Noch nichts erkannt")
+            val last = runCatching { App.repo.latest() }.getOrNull()
+            setTextViewText(R.id.w_last, last?.let { "${it.title} · ${it.artist}" } ?: "Noch nichts erkannt")
         }
 
-        /** Nach einer Erkennung: „Zuletzt“ im Widget auffrischen (nichts passiert, wenn keins platziert ist). */
+        /** Letzten Song im Widget auffrischen: nach Erkennen, Löschen und „Rückgängig“ (nichts passiert, wenn keins platziert ist). */
         fun refresh(ctx: Context) {
-            val mgr = AppWidgetManager.getInstance(ctx)
+            val mgr = AppWidgetManager.getInstance(ctx) ?: return        // Geräte ohne Widgets
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, ListenWidget::class.java))
             if (ids.isNotEmpty()) ids.forEach { mgr.updateAppWidget(it, views(ctx)) }
         }

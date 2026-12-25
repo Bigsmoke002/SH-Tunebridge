@@ -204,6 +204,7 @@ class YouTube(OAuthProvider):
         self._need_write()
         # Gerade angelegt: YouTube kennt die Playlist oft erst nach ein paar Sekunden – sie ist ohnehin leer
         have = set() if playlist_id in self._fresh else self._video_ids(playlist_id)
+        self._fresh.discard(playlist_id)        # nur beim ersten Mal: Beim Fortsetzen steht schon etwas drin
         for t in tracks:
             vid = t.ids.get("youtube")
             if not vid or vid in have:

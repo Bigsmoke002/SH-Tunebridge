@@ -15,11 +15,16 @@ from __future__ import annotations
 import httpx
 
 from ..models import Track
+from .base import Rest
 from .oauth import OAuthError, OAuthProvider
 
 API = "https://api.soundcloud.com"
 MAX_ITEMS = 2000
 MAX_PLAYLIST = 500          # SoundCloud nimmt nicht mehr Songs pro Playlist an
+
+
+class NotNow(OAuthError):
+    """Pause oder abgelaufene Anmeldung: betrifft jeden Aufruf, sagt also nichts über den einzelnen Song."""
 
 
 def to_track(t: dict) -> Track:
@@ -85,9 +90,9 @@ class SoundCloud(OAuthProvider):
         r = (httpx.get(url, params=params, timeout=30, follow_redirects=True, headers=h) if method == "GET"
              else httpx.request(method, url, params=params, json=json, timeout=30, follow_redirects=True, headers=h))
         if r.status_code == 429:
-            raise OAuthError("SoundCloud bittet um eine Pause (zu viele Anfragen) – in ein paar Minuten erneut übertragen")
+            raise NotNow("SoundCloud bittet um eine Pause (zu viele Anfragen) – in ein paar Minuten erneut übertragen")
         if r.status_code == 401:
-            raise OAuthError("SoundCloud-Anmeldung abgelaufen – bitte neu verbinden")
+            raise NotNow("SoundCloud-Anmeldung abgelaufen – bitte neu verbinden")
         if r.status_code >= 400:
             raise OAuthError(f"SoundCloud: {r.text[:200]}")
         return {} if r.status_code == 204 or not getattr(r, "text", "x") else r.json()
@@ -160,8 +165,10 @@ class SoundCloud(OAuthProvider):
             return int(ref)
         if ref not in self._sc_ids:
             try:
-                d = self._get("/resolve", url=ref)
+                d = self._req("GET", "/resolve", params={"url": ref})
                 self._sc_ids[ref] = int(d["id"]) if isinstance(d, dict) and d.get("id") else 0
+            except NotNow:
+                raise
             except OAuthError:
                 self._sc_ids[ref] = 0
         return self._sc_ids[ref] or None
@@ -174,27 +181,38 @@ class SoundCloud(OAuthProvider):
             self._pl_urls[pid] = d["permalink_url"]
         return pid
 
-    def add_to_playlist(self, playlist_id: str, tracks: list[Track]) -> None:
-        """SoundCloud ersetzt beim Speichern die ganze Liste – deshalb vorhandene Songs mitschicken, Doppelte weglassen."""
+    def add_to_playlist(self, playlist_id: str, tracks: list[Track]) -> Rest:
+        """SoundCloud ersetzt beim Speichern die ganze Liste – deshalb vorhandene Songs immer alle mitschicken, Doppelte
+        weglassen. Was über die Obergrenze geht oder bei SoundCloud fehlt, kommt als Rest zurück."""
         cur = self._get(f"/playlists/{playlist_id}", show_tracks="true")
         ids = [int(t["id"]) for t in (cur.get("tracks") or []) if t.get("id")] if isinstance(cur, dict) else []
         if isinstance(cur, dict) and cur.get("permalink_url"):
             self._pl_urls[playlist_id] = cur["permalink_url"]
-        have = set(ids)
+        have, before, rest = set(ids), len(ids), Rest(limit=MAX_PLAYLIST)
         for t in tracks:
             tid = self._track_id(t)
-            if tid and tid not in have:
+            if not tid:
+                rest.gone.append(t)
+            elif tid in have:
+                continue
+            elif len(ids) >= MAX_PLAYLIST:
+                rest.full.append(t)
+            else:
                 ids.append(tid)
                 have.add(tid)
-        if len(ids) > MAX_PLAYLIST:
-            ids = ids[:MAX_PLAYLIST]
-        self._req("PUT", f"/playlists/{playlist_id}", json={"playlist": {"tracks": [{"id": i} for i in ids]}})
+        if len(ids) > before:
+            self._req("PUT", f"/playlists/{playlist_id}", json={"playlist": {"tracks": [{"id": i} for i in ids]}})
+        return rest
 
-    def like(self, tracks: list[Track]) -> None:
+    def like(self, tracks: list[Track]) -> Rest:
+        rest = Rest()
         for t in tracks:
             tid = self._track_id(t)
             if tid:
                 self._req("POST", f"/likes/tracks/{tid}")
+            else:
+                rest.gone.append(t)
+        return rest
 
     def playlist_url(self, pid: str) -> str | None:
         return self._pl_urls.get(pid)

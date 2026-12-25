@@ -77,6 +77,11 @@ android {
     packaging {
         resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.kotlin_module", "DebugProbesKt.bin")
     }
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        // Robolectric holt seine Android-Dateien von Maven Central: im Gradle-Cache behalten, sonst lädt sie jeder Testlauf neu
+        all { it.systemProperty("maven.repo.local", gradle.gradleUserHomeDir.resolve("robolectric").path) }
+    }
     dependenciesInfo {
         // Kein von Google verschlüsselter Abhängigkeits-Block im APK (nur für den Play Store gedacht)
         includeInApk = false
@@ -113,4 +118,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)       // echte Android-Klassen (SQLite, Navigation, Widget) – nur in Tests
+    testImplementation(libs.kotlinx.coroutines.test)
 }

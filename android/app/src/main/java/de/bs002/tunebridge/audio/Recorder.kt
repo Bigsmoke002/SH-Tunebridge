@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
@@ -56,12 +57,23 @@ class Recorder(private val context: Context) {
         val win = FloatArray(512)
         val power = DoubleArray(257)
         var n = 0
+        var empty = 0
         try {
             rec.startRecording()
             while (n < total) {
                 coroutineContext.ensureActive()
                 val got = rec.read(chunk, 0, minOf(chunk.size, total - n))
-                if (got <= 0) continue
+                if (got <= 0) {
+                    // Nichts da oder Fehler. Kommt rund 2 s lang nichts, ist die Quelle weg (Mikrofon abgezogen oder entzogen,
+                    // Freigabe beendet) – dann liefert Android nie wieder etwas.
+                    check(++empty < 100) {
+                        if (projection == null) "Das Mikrofon ist während der Aufnahme weggefallen – bitte nochmal tippen"
+                        else "Der Handy-Ton ist während der Aufnahme weggefallen – bitte nochmal tippen"
+                    }
+                    delay(20)
+                    continue
+                }
+                empty = 0
                 System.arraycopy(chunk, 0, out, n, got)
                 n += got
                 onFrame(analyse(chunk, got, fft, win, power, n.toFloat() / total))

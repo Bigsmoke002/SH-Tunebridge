@@ -164,8 +164,9 @@ class Tidal(Provider):
 
     def add_to_playlist(self, playlist_id: str, tracks: list[Track]) -> None:
         ids = [t.ids["tidal"] for t in tracks if t.ids.get("tidal")]
-        if ids:
-            self.s.playlist(playlist_id).add(ids, allow_duplicates=False)
+        pl = self.s.playlist(playlist_id) if ids else None
+        for i in range(0, len(ids), 100):           # mehr nimmt tidalapi je Aufruf nicht an (limit)
+            pl.add(ids[i:i + 100], allow_duplicates=False)
 
     def like(self, tracks: list[Track]) -> None:
         for t in tracks:

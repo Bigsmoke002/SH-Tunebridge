@@ -19,6 +19,15 @@ app = typer.Typer(help="SH-Tunebridge – Songs erkennen, Playlists übertragen,
 con = Console()
 
 
+def _alone() -> None:
+    """Nicht neben der laufenden App: Beide würden dieselben Daten bearbeiten und Zugänge erneuern, die nur einmal
+    gelten (SoundCloud) – danach wäre die Anmeldung weg."""
+    from . import ipc
+    if not ipc.claim():
+        con.print("SH-Tunebridge läuft gerade als App – bitte erst beenden (beide würden dieselben Daten bearbeiten).")
+        raise typer.Exit(1)
+
+
 def _parse(query: str) -> Track:
     if " - " not in query:
         raise typer.BadParameter('Format: "Künstler - Titel"')
@@ -111,6 +120,7 @@ def split(library: Path,
 @app.command()
 def export(platform: str, out: Path = typer.Option(None)):
     """Exportiert Playlists + Likes einer Plattform als JSON."""
+    _alone()
     lib = get_provider(platform).export()
     out = out or config.DATA / "exports" / f"{platform}.json"
     lib.save(out)
@@ -118,9 +128,53 @@ def export(platform: str, out: Path = typer.Option(None)):
 
 
 @app.command()
-def transfer(library: Path, to: str, dry_run: bool = True):
-    """Überträgt einen Export auf eine andere Plattform (Standard: nur Probelauf)."""
-    get_provider(to)  # TODO: suchen -> best_match -> anlegen; unsichere Treffer in Report
+def transfer(library: Path = typer.Argument(exists=True, dir_okay=False), to: str = typer.Argument(), dry_run: bool = True):
+    """Überträgt einen Export (JSON) auf eine andere Plattform, die in der App verbunden ist.
+
+    Standard ist ein Probelauf: Er sucht nur und zeigt, was fehlt. Mit --no-dry-run entsteht dort je Playlist eine neue,
+    und die Likes kommen dazu."""
+    import time
+
+    from rich.markup import escape
+
+    from . import transfer as tr
+    if not PROVIDERS.get(to, ("", "", False))[2]:
+        raise typer.BadParameter(f"„{to}“ geht nicht. Möglich: " + ", ".join(k for k, v in PROVIDERS.items() if v[2]))
+    try:
+        lib = Library.load(library)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise typer.BadParameter(f"{library.name} ist kein Export von SH-Tunebridge (JSON aus „tunebridge export“).") from None
+    _alone()
+    todo = [(p.name, p.tracks, False) for p in lib.playlists if p.tracks]
+    if lib.liked:
+        todo.append(("Likes", lib.liked, True))
+    t, notes, failed = Table("Playlist", "Songs", "Gefunden", "Fehlen"), [], False
+    for name, tracks, like in todo:
+        jid = tr.start("file", library.name, to, name, like=like, tracks=tracks, dry=dry_run)
+        with con.status(escape(name)) as st:
+            while (j := tr.job(jid))["state"] not in ("done", "error", "cancelled"):
+                st.update(f"{escape(name)}: {j['done']}/{j['total']}")
+                time.sleep(0.05)
+        if j["state"] != "done":
+            notes.append(f"  {name}: {j.get('error') or 'abgebrochen'}")
+            failed = True
+            break                                               # meist dasselbe Problem auch bei den übrigen (z. B. nicht angemeldet)
+        miss, left = j["missing"], j.get("left") or []
+        t.add_row(escape(name), str(len(tracks)), str(j["found"]), str(len(miss) + len(left)))
+        searched = len(miss) - (j["total"] - j["done"])         # vorzeitig beendet (z. B. Tageslimit): Der Rest kam nicht dran
+        why = ["nicht gefunden"] * searched + ["nicht mehr gesucht"] * (len(miss) - searched) + [j.get("left_why")] * len(left)
+        notes += [f"  {name}: {m['artist']} – {m['title']}  ({w})" for m, w in zip(miss + left, why)]
+        if j.get("stopped"):
+            notes.append(f"  {name}: vorzeitig beendet – {j['stopped']}")
+    if t.row_count:
+        con.print(t)
+    for n in notes:
+        con.print(n, markup=False, highlight=False)
+    if failed:
+        con.print("[red]Vorzeitig beendet.[/]")
+        raise typer.Exit(1)
+    if dry_run:
+        con.print("Das war ein Probelauf, angelegt wurde nichts. Wirklich übertragen: --no-dry-run anhängen.")
 
 
 @app.command("app")
@@ -154,10 +208,7 @@ def ui(port: int = 8765, host: str = "127.0.0.1", browser: bool = True):
             if browser:
                 webbrowser.open(url)
             return
-    from . import ipc
-    if not ipc.claim():
-        con.print("SH-Tunebridge läuft gerade als App – bitte erst beenden (beide würden dieselben Daten bearbeiten).")
-        raise typer.Exit(1)
+    _alone()
     os.environ["TUNEBRIDGE_PORT"] = str(port)      # Anmelde-Rückleitungen landen direkt bei diesem Server
     if browser:
         threading.Timer(1.2, webbrowser.open, args=(url,)).start()

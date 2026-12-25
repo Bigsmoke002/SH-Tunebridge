@@ -161,3 +161,67 @@ def test_net_consent_api(client, monkeypatch):
     assert c.post("/api/phone/net-consent", json={"ok": True}).json()["net_consent"] is True
     assert c.post("/api/phone/pair").status_code == 200
     assert c.post("/api/phone/net-consent", json={"ok": False}).json()["networks"] == []
+
+
+# ------------------------------------------------------------------ Cloud-KI: Einwilligung gilt nur, solange sie gespeichert ist
+@pytest.fixture
+def cloud_ai(monkeypatch):
+    from tunebridge import ai, config
+    real, asked = config.opt, []
+    monkeypatch.setattr(config, "opt", lambda k, *a: "test-schlüssel" if k == "TB_ANTHROPIC_KEY" else real(k, *a))
+    monkeypatch.setattr(ai, "_claude", lambda prompt, *a: asked.append(prompt) or "ok")
+    return ai, asked
+
+
+def test_ai_consent_does_not_outlive_its_settings(cloud_ai):
+    from tunebridge import store
+    ai, asked = cloud_ai
+    ai.save_settings({"use": ["claude"], "models": {"claude": "x"}, "consent": {"claude": True}, "auto_genre": True})
+    assert ai.ask("mit Einwilligung") == "ok" and asked == ["mit Einwilligung"]
+
+    with store._conn() as c:
+        c.execute("DELETE FROM meta WHERE key='ai_settings'")
+    store.ram_clear()
+    assert ai.settings()["consent"] == {} and ai.settings()["models"] == {}    # ohne Neustart weg
+    ai.save_settings({"use": ["claude"], "auto_genre": True})                  # Anbieter neu gewählt, nicht neu zugestimmt
+    assert not ai.ready("claude")[0]
+    with pytest.raises(ai.AIError, match="zustimmen"):
+        ai.ask("ohne Einwilligung", provider="claude")
+    assert ai.ask_auto("ohne Einwilligung") is None
+    assert asked == ["mit Einwilligung"]
+
+
+def test_ai_consent_gone_after_restoring_older_backup(cloud_ai):
+    from tunebridge import backup
+    ai, asked = cloud_ai
+    before = backup.create()                                                   # Stand vor der Einwilligung
+    ai.save_settings({"use": ["claude"], "consent": {"claude": True}})
+    assert ai.ready("claude")[0]
+    backup.restore(before, "replace")
+    assert not ai.ready("claude")[0]
+    with pytest.raises(ai.AIError):
+        ai.ask("ohne Einwilligung", provider="claude")
+    assert asked == []
+
+
+def test_ai_defaults_stay_untouched(cloud_ai):
+    import copy
+    ai, _ = cloud_ai
+    before = copy.deepcopy(ai.DEFAULTS)
+    ai.save_settings({"use": ["claude", "gemini"], "consent": {"claude": True, "gemini": True}, "models": {"gemini": "g"}})
+    ai.settings()["model_list"]["claude"] = {"ids": ["x"], "t": 0}
+    assert ai.DEFAULTS == before
+
+
+def test_ai_consent_revoked_while_models_are_loading(cloud_ai, monkeypatch):
+    """Die Modell-Abfrage dauert. Was inzwischen widerrufen wurde, darf sie nicht zurückschreiben."""
+    ai, _ = cloud_ai
+    ai.save_settings({"use": ["claude"], "consent": {"claude": True}})
+
+    def slow(provider):
+        ai.save_settings({"consent": {"claude": False}})
+        return ["claude-neu"]
+    monkeypatch.setattr(ai, "models", slow)
+    assert ai.refresh_models("claude", force=True) == ["claude-neu"]
+    assert not ai.settings()["consent"]["claude"] and not ai.ready("claude")[0]
+    assert ai.settings()["model_list"]["claude"]["ids"] == ["claude-neu"]       # die Modelle sind trotzdem gemerkt

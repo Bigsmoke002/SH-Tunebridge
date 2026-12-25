@@ -228,9 +228,10 @@ def run_once() -> dict:
                 k = _h(store.track_key(t))
                 if k in known:
                     continue
-                # Kennungen in anderen Schriften haben sich geändert: schon gesehene Songs einmal still übernehmen,
-                # sonst tauchen sie alle als „neu“ auf (und werden ggf. automatisch einsortiert)
-                if first or store.track_key(t) in local or (sid not in v5 and _h(rekey.old_track_key(t)) in before):
+                # Kennungen in anderen Schriften und Duos aus Importen haben sich geändert: schon gesehene Songs einmal
+                # still übernehmen, sonst tauchen sie alle als „neu“ auf (und werden ggf. automatisch einsortiert)
+                if (first or store.track_key(t) in local or (sid not in v5 and _h(rekey.old_track_key(t)) in before)
+                        or any(x in local or _h(x) in before for x in store.old_import_keys(t))):
                     known.add(k)
                     keys.append(k)
                     continue

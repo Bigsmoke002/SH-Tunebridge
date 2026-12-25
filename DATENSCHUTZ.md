@@ -151,7 +151,8 @@ iTunes ~20/min, Shazam vorsichtig 12/min). Blockt ein Dienst trotzdem, pausiert 
   wieder, erkennt die App den Song ohne Shazam-Anfrage. Bei einem **unsicheren Treffer** fragt die
   App nach („Stimmt“ / „Falsch“): Die Hashes bleiben bis dahin nur im Arbeitsspeicher (höchstens
   eine Stunde) und werden erst nach „Stimmt“ gespeichert; „Falsch“ verwirft sie und löscht den
-  Eintrag aus dem Verlauf. Nichts davon wird gesendet.
+  Eintrag aus dem Verlauf. Markierst du eine andere Erkennung mit „Falsch erkannt“, löscht die App auch alle schon
+  gespeicherten Hashes zu diesem Song. Nichts davon wird gesendet.
 - **Dauer-Modus:** Nach einem Treffer wartet die App, solange derselbe Song läuft, und hört dabei
   nur lokal auf Pausen und Klangwechsel (Pegel/Frequenzbänder im Arbeitsspeicher, nichts wird
   gespeichert oder gesendet). Zusätzlich liest sie über die Linux-Mediensteuerung (MPRIS), ob dein
@@ -349,7 +350,8 @@ und wer sie sieht, bestimmst du. „Wiederherstellen“ liest nur die Datei, die
 
 **Schnellzugriffe:** Kachel in den Schnelleinstellungen, Startbildschirm-Widget und App-Verknüpfungen
 („Erkennen“, „Handy-Ton“) öffnen nur die App und starten das Erkennen wie ein Tipp auf den Kreis – mit denselben
-Hinweisen und Rückfragen. Das Widget zeigt den letzten Treffer, gespeichert nur auf dem Handy.
+Hinweisen und Rückfragen. Das Widget zeigt den letzten Treffer, gespeichert nur auf dem Handy. Löschst du ihn aus dem
+Verlauf, verschwindet er sofort auch dort.
 
 **Updates (Standard: aus):** Ist „Automatisch nach Updates suchen“ an (Willkommen oder Mehr › Über), fragt die App
 höchstens einmal am Tag beim Öffnen bei GitHub (`api.github.com`, Microsoft) nach neuen Versionen; von Hand geht das
@@ -460,7 +462,8 @@ etwa alle 6 Minuten nach, gleicht ab und legt die Antwort in einer zweiten Ablag
 - **Schutz:** Jede Anfrage trägt Zeitstempel und Einmal-Kennung; der PC übernimmt jede Anfrage nur einmal und
   verwirft Anfragen, die älter als 7 Tage sind.
 - **Wie oft:** Der PC fragt etwa alle 6 Minuten nach, das Handy automatisch höchstens alle 10 Minuten (dazu „Jetzt
-  abgleichen“). Meldet der Server „zu viele Anfragen“, pausieren beide.
+  abgleichen“). Sind mehrere PCs so gekoppelt, kommt jeder dran, dafür jeder entsprechend seltener (bei drei PCs
+  höchstens alle 30 Minuten). Meldet der Server „zu viele Anfragen“, pausieren beide.
 - **Löschen:** Ausschalten (PC oder Handy), „Entfernen“ bzw. „Entkoppeln“ löscht beide Ablagen sofort auf dem
   Server; ungenutzte Ablagen löscht der Server nach einem Jahr.
 - **Rechtsgrundlage:** Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), jederzeit widerrufbar.

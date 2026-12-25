@@ -267,3 +267,101 @@ def test_auto_target_rules():
     assert autosync.auto_target([{**ok, "new": True}], cfg) is None
     assert autosync.auto_target([{**ok, "origin": "spotify"}], cfg) is None
     assert autosync.auto_target([ok], {**cfg, "auto_sort": False}) is None
+
+
+# ------------------------------------------------------------------ Zugang erneuern: immer nur einer
+class _TokenServer:
+    """Wie SoundCloud: Jedes Refresh-Token gilt genau einmal. Antwortet erst, wenn der Test es erlaubt."""
+    def __init__(self):
+        import threading
+        self.used, self.asked, self.go = [], threading.Event(), threading.Event()
+
+    def __call__(self, url, data=None, **k):
+        if data["grant_type"] == "authorization_code":
+            return _Resp({"access_token": "NEU", "refresh_token": "NEU-R", "expires_in": 3600})
+        rt, again = data["refresh_token"], data["refresh_token"] in self.used
+        self.used.append(rt)
+        self.asked.set()
+        assert self.go.wait(5)
+        if again:
+            return _Resp({"error": "invalid_grant"}, 400)
+        return _Resp({"access_token": f"AT{len(self.used)}", "refresh_token": f"RT{len(self.used)}", "expires_in": 3600})
+
+
+@pytest.fixture(params=["soundcloud", "spotify"])
+def expired(request, monkeypatch):
+    """Dienst mit abgelaufenem Zugang -> (Anbieter, nachgebauter Anmelde-Server, Token-Datei)"""
+    from tunebridge.providers import get_provider
+    for k in ("SOUNDCLOUD_CLIENT_ID", "SOUNDCLOUD_CLIENT_SECRET", "SPOTIFY_CLIENT_ID"):
+        monkeypatch.setenv(k, "abcdefghijklmnop")
+    from tunebridge import config
+    p, srv = get_provider(request.param), _TokenServer()
+    p.tok = {"access_token": "ALT", "refresh_token": "RT0", "expires": time.time() - 1, "scope": ""}
+    monkeypatch.setattr("httpx.post", srv)
+    return p, srv, config.DATA / "tokens" / f"{request.param}.json"
+
+
+def _bg(fn):
+    """Im Hintergrund ausführen -> (Thread, [Ergebnis oder Fehler])"""
+    import threading
+    out = []
+
+    def run():
+        try:
+            out.append(fn())
+        except Exception as e:  # noqa: BLE001
+            out.append(e)
+    th = threading.Thread(target=run, daemon=True)
+    th.start()
+    return th, out
+
+
+def test_only_one_refresh_at_a_time(expired):
+    """Abgleich, Übertragen und Oberfläche gleichzeitig: Ein zweites Erneuern mit demselben Token lehnt der Dienst ab."""
+    p, srv, file = expired
+    jobs = [_bg(p._access) for _ in range(5)]
+    assert srv.asked.wait(5)
+    time.sleep(0.1)                                             # die anderen sind jetzt auch so weit
+    srv.go.set()
+    for th, _ in jobs:
+        th.join(5)
+    assert srv.used == ["RT0"]                                  # genau eine Anfrage
+    assert [out for _, out in jobs] == [["AT1"]] * 5            # alle bekommen den neuen Zugang
+    assert json.loads(file.read_text())["refresh_token"] == "RT1"
+
+
+def test_logout_while_refreshing_stays_logged_out(expired):
+    p, srv, file = expired
+    th, _ = _bg(p._access)
+    assert srv.asked.wait(5)
+    th2, _ = _bg(p.logout)
+    time.sleep(0.1)
+    srv.go.set()
+    th.join(5), th2.join(5)
+    assert not p.tok and not file.exists()                      # der alte Zugang taucht nicht wieder auf
+
+
+def test_new_login_while_refreshing_wins(expired, monkeypatch):
+    """Während der alte Zugang noch erneuert wird, meldet man sich neu an (z. B. mit einem anderen Konto)."""
+    p, srv, file = expired
+    if p.name == "spotify":
+        monkeypatch.setattr(type(p), "_req", lambda self, *a, **k: {"id": "ich"})
+    p._login = {"state": "waiting", "verifier": "v", "csrf": "s", "expires": time.time() + 60}
+    th, _ = _bg(p._access)
+    assert srv.asked.wait(5)
+    th2, _ = _bg(lambda: p.finish_login("code", "s"))
+    time.sleep(0.1)
+    srv.go.set()
+    th.join(5), th2.join(5)
+    assert p.tok["access_token"] == "NEU" and json.loads(file.read_text())["refresh_token"] == "NEU-R"
+
+
+def test_first_access_from_many_sides_gives_one_provider(monkeypatch):
+    """Beim App-Start fragen Oberfläche und Abgleich gleichzeitig. Zwei Objekte hätten zwei getrennte Sperren."""
+    from tunebridge.providers import get_provider, soundcloud
+    init = soundcloud.SoundCloud.__init__
+    monkeypatch.setattr(soundcloud.SoundCloud, "__init__", lambda self: (time.sleep(0.05), init(self))[1])
+    jobs = [_bg(lambda: get_provider("soundcloud")) for _ in range(5)]
+    for th, _ in jobs:
+        th.join(5)
+    assert len({id(out[0]) for _, out in jobs}) == 1
