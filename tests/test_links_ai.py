@@ -63,6 +63,29 @@ def test_ai_hints(db):
     assert aidetect.check(ai)["status"] != "markiert_mensch"
 
 
+@pytest.mark.parametrize("path,body", [
+    ("/api/storage/clear", {"what": ["songs", "fingerprints", "tags", "similar", "links", "other"]}),
+    ("/api/privacy/clear", {"cache": True}),
+])
+def test_own_ai_marks_survive_clearing_caches(db, path, body):
+    """Eigene Markierungen sind eine Eingabe des Nutzers, kein Zwischenspeicher: Leeren darf sie nicht mitnehmen."""
+    from fastapi.testclient import TestClient
+    from tunebridge import aidetect, store
+    from tunebridge.web.app import app
+    ki, mensch = Track(title="Eins", artists=["A"]), Track(title="Zwei", artists=["B"])
+    aidetect.mark(ki, "ki")
+    aidetect.mark(mensch, "mensch")
+    c = TestClient(app)
+    other = lambda: next(r for r in c.get("/api/storage").json()["rows"] if r["id"] == "other")["count"]  # noqa: E731
+    assert other() == 0                                  # zählt auch nicht als etwas, das man leeren kann
+    store.cache_set("audiofeat", "x", {"bpm": 174})
+    assert other() == 1
+    assert c.post(path, json=body).status_code == 200
+    assert store.cache_get("audiofeat", "x") is None     # das Übrige ist wirklich weg
+    assert aidetect.user_mark(ki) == "ki" and aidetect.user_mark(mensch) == "mensch"
+    assert aidetect.check(ki)["status"] == "markiert_ki"
+
+
 def test_cloud_ai_needs_key_and_consent(db, monkeypatch):
     from tunebridge import ai, config
     monkeypatch.delenv("TB_OPENAI_KEY", raising=False)
@@ -215,3 +238,23 @@ def test_transfer_direct_from_public_url(db, monkeypatch):
     assert j["state"] == "done" and j["found"] == 1 and j["added"] == 1
     pls = {p.name: p.tracks for p in db.local_playlists()}
     assert "Meine Hardstyle" in pls and pls["Meine Hardstyle"][0].title == "Iris"
+
+
+@pytest.mark.parametrize("url,n,limited", [
+    ("https://open.spotify.com/playlist/37i9dQZF1DWWz3YvZd9NIz", 100, True),
+    ("https://open.spotify.com/playlist/37i9dQZF1DWWz3YvZd9NIz", 42, False),
+    ("https://open.spotify.com/album/37i9dQZF1DWWz3YvZd9NIz", 100, False),      # Alben kürzt der Dienst nicht
+    ("https://www.deezer.com/de/playlist/123", 100, False),                     # Deezer liefert alle
+])
+def test_link_import_says_when_playlist_is_cut_at_100(monkeypatch, url, n, limited):
+    """„Link oder Datei“ sagt wie „Übertragen“ dazu, wenn der Dienst nur die ersten 100 Songs zeigt."""
+    from tunebridge import linkimport
+    tracks = [Track(title=f"Song {i}", artists=["A"]) for i in range(n)]
+    for fn in ("_spotify", "_deezer"):
+        monkeypatch.setattr(linkimport, fn, lambda kind, i: ("Liste", list(tracks)))
+    monkeypatch.setattr(linkimport, "_genres", lambda job: None)
+    job = {"url": url, "cancel": False, "state": "queued"}
+    linkimport._run_inner(job)
+    assert (job["total"], job["cut"], job["limited"]) == (n, 0, limited)
+    assert "limited" not in linkimport._HIDDEN                                  # kommt in der Oberfläche an
+    assert linkimport.resolve_quick(url)["limited"] is limited                  # dieselbe Regel wie beim Übertragen

@@ -358,12 +358,17 @@ def clear_history() -> int:
         return c.execute("DELETE FROM recognitions").rowcount
 
 
+# Liegt in der Tabelle cache, ist aber eine Eingabe des Nutzers (aidetect.mark): beim Leeren immer behalten
+OWN_NS = ("ai_mark",)
+_NOT_OWN = f"ns NOT IN ({','.join('?' * len(OWN_NS))})"
+
+
 def clear_cache(ns_prefix: str | None = None) -> int:
     ram_clear()
     with _conn() as c:
         if ns_prefix:
             return c.execute("DELETE FROM cache WHERE ns LIKE ?", (ns_prefix + "%",)).rowcount
-        return c.execute("DELETE FROM cache").rowcount
+        return c.execute(f"DELETE FROM cache WHERE {_NOT_OWN}", OWN_NS).rowcount
 
 
 def delete_recognition(rid: int) -> bool:
@@ -819,7 +824,7 @@ def storage() -> dict:
         mis = q("SELECT COUNT(*), COALESCE(SUM(LENGTH(COALESCE(player,''))+LENGTH(COALESCE(song,''))+LENGTH(details)),0) FROM misses")
         gen = q("SELECT COUNT(*), COALESCE(SUM(LENGTH(songs)+LENGTH(cooc)+LENGTH(COALESCE(llm,''))),0) FROM genre_terms")
         cache: dict[str, list] = {}
-        for ns, n, b in c.execute("SELECT ns, COUNT(*), COALESCE(SUM(LENGTH(value)),0) FROM cache GROUP BY ns"):
+        for ns, n, b in c.execute(f"SELECT ns, COUNT(*), COALESCE(SUM(LENGTH(value)),0) FROM cache WHERE {_NOT_OWN} GROUP BY ns", OWN_NS):
             gid = next((g[0] for p, g in CACHE_GROUPS.items() if ns.startswith(p)), "other")
             cur = cache.setdefault(gid, [0, 0])
             cur[0] += n
@@ -844,7 +849,7 @@ def clear_cache_group(gid: str) -> int:
     with _conn() as c:
         if gid == "other":
             cond = " AND ".join("ns NOT LIKE ?" for _ in CACHE_GROUPS)
-            return c.execute(f"DELETE FROM cache WHERE {cond}", [p + "%" for p in CACHE_GROUPS]).rowcount
+            return c.execute(f"DELETE FROM cache WHERE {cond} AND {_NOT_OWN}", [*(p + "%" for p in CACHE_GROUPS), *OWN_NS]).rowcount
         pre = [p for p, g in CACHE_GROUPS.items() if g[0] == gid]
         n = 0
         for p in pre:

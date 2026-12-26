@@ -4931,6 +4931,7 @@ const AI = {
 const LinkImp = { job: null, url: "", err: "", off: new Set(), ai: null, T: null, auto: false };
 const LINK_KINDS = [["spotify", "Playlists, Alben, Songs. Ohne Konto bis 100 Songs"], ["deezer", "Playlists, Alben, Songs und öffentliche Profile"], ["apple", "Playlists, Alben, Songs"], ["youtube", "Playlists und Videos. Ohne Schlüssel bis 100"],
   ["tidal", "Playlists, Alben, Songs. Nur mit verbundenem Konto"], ["soundcloud", "Einzelne Songs. Playlists nur mit verbundenem Konto"], ["lastfm", "Lieblingssongs eines Profils. Braucht den Last.fm-Schlüssel"]];
+const LINK_MORE = { spotify: " Deine eigenen Playlists liest die App vollständig, wenn Spotify unter „Dienste › Konten“ verbunden ist.", youtube: " Mit einem eigenen YouTube-Schlüssel („Dienste › Konten“) liest die App auch längere Playlists." };
 const LINK_FILES = [["spotify", "Datenexport als .zip"], ["youtube", "Google Takeout als .zip"], ["apple", "Mediathek als .xml"], ["shazam", "Shazam-Liste als .csv"]];
 function linkOpen(job) { Object.assign(LinkImp, { job, err: "", off: new Set(), ai: null, T: null }); if (location.hash === "#/links") route(); else location.hash = "#/links"; }
 
@@ -4987,6 +4988,7 @@ async function linkResult(main) {
       tools: `<button class="btn btn--primary" id="lnSort">${icon("layers")}Sortieren lassen</button>${PLAY_TOOLS("")}<button class="btn btn--ghost" id="lnAi">${icon("sparkle")}KI-Analyse</button><span class="sep"></span>
         <label class="cons-check"><input type="checkbox" id="lnAll"><span></span></label><span id="lnHint"></span>` })}
     ${j.cut ? `<div class="notice">${icon("info")}<div>Gezeigt werden die ersten ${nSongs(songs.length)}, ${j.cut.toLocaleString("de-DE")} weitere stehen noch in der Liste. Mit „Sortieren lassen“ nimmst du alle mit.</div></div>` : ""}
+    ${j.limited ? `<div class="notice">${icon("info")}<div>${esc(SVC_NAME(j.service))} zeigt über einen Link nur die ersten 100 Songs. Ist die Playlist länger, fehlen die übrigen hier.${LINK_MORE[j.service] || ""}</div></div>` : ""}
     <div id="lnRun"></div><div id="lnAiOut"></div><div id="lnList">${songs.map(row).join("")}</div>
     <div class="stk"><div class="f"><div><label class="l" for="lnDst">Wohin</label><select class="select" id="lnDst">${[["local", "Auf diesen PC"], ...plats.map(p => [p.id, `Zu ${svcShort(p.name)}`])].map(([v, n]) => `<option value="${v}" ${v === T.dst ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
       <div class="tt" id="lnTo"></div><button class="btn btn--primary" id="lnAdd"></button></div><p class="note" id="lnWhy"></p><div id="tJob"></div></div>`;
@@ -5303,7 +5305,7 @@ const Storage = {
       <div class="card opts">${d.rows.map(r => `<label class="r sto${r.count ? "" : " off"}"><input type="checkbox" data-pick="${r.id}" ${r.count ? "" : "disabled"}><span>${esc(r.label)}<small>${esc(r.hint)}</small></span>
         <i><b style="width:${total ? Math.max(r.bytes ? 2 : 0, Math.round(r.bytes / total * 100)) : 0}%"></b></i><span class="val"><b>${r.count ? fmtSize(r.bytes) : "Leer"}</b>${r.count ? `<small>${unit(r)}</small>` : ""}</span></label>`).join("")}</div>
       <div class="btn-row"><button class="btn" id="storClear" disabled>${icon("trash")}Auswahl leeren</button><button class="btn btn--ghost" id="storCache">Alle Zwischenspeicher leeren</button></div>
-      <p class="note">Verlauf, Playlists und gelernte Genres bleiben immer erhalten. Geleertes füllt sich bei Bedarf wieder, das kostet dann erneut Online-Abfragen. Ordner: <span class="path">${esc(d.data_dir)}</span></p>`;
+      <p class="note">Verlauf, Playlists, gelernte Genres und deine KI-Markierungen bleiben immer erhalten. Geleertes füllt sich bei Bedarf wieder, das kostet dann erneut Online-Abfragen. Ordner: <span class="path">${esc(d.data_dir)}</span></p>`;
     hydrateIcons(box);
     const picks = () => $$("[data-pick]:checked", box).map(i => i.dataset.pick);
     $$("[data-pick]", box).forEach(i => i.onchange = () => { $("#storClear", box).disabled = !picks().length; });

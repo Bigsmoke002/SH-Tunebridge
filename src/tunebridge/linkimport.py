@@ -591,11 +591,16 @@ def resolve(url: str) -> dict:
 _resolved: dict[str, dict] = {}
 
 
+def _limited(res: dict) -> bool:
+    """Genau 100 Songs aus einer Playlist: Mehr zeigen diese Dienste öffentlich nicht, der Rest fehlt vermutlich."""
+    return res["service"] in ("spotify", "apple", "youtube") and res["kind"] == "playlist" and len(res["tracks"]) == 100
+
+
 def resolve_quick(url: str) -> dict:
     """Liest einen öffentlichen Link direkt für „Übertragen“ (ohne langsame Genre-Analyse)."""
     res = resolve(url)
     rid = uuid.uuid4().hex[:10]
-    limited = res["service"] in ("spotify", "apple", "youtube") and res["kind"] == "playlist" and len(res["tracks"]) == 100
+    limited = _limited(res)
     _resolved[rid] = {**res, "id": rid, "url": url.strip(), "limited": limited, "ts": time.time()}
     for k in [k for k, v in _resolved.items() if time.time() - v["ts"] > 6 * 3600]:
         _resolved.pop(k, None)
@@ -695,7 +700,7 @@ def _run_inner(job: dict) -> None:
         res = job.pop("preset", None) or resolve(job["url"])
         job.update(service=res["service"], kind=res["kind"], name=res["name"])
         tracks = res["tracks"][:MAX_TRACKS]
-        job["total"], job["cut"] = len(tracks), max(0, len(res["tracks"]) - MAX_TRACKS)
+        job["total"], job["cut"], job["limited"] = len(tracks), max(0, len(res["tracks"]) - MAX_TRACKS), _limited(res)
         job["rest"] = res["tracks"][MAX_TRACKS:]        # nur zum Sortieren, siehe job_tracks()
         if job["cancel"]:
             job["state"] = "cancelled"
