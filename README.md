@@ -56,6 +56,26 @@ Austausch-Skript) – bitte 0.9.2 oder neuer **einmal von Hand** mit dem Setup i
 die App wieder selbst.
 Gebaut und getestet werden diese Versionen auf GitHubs eigenen Windows- und Mac-Rechnern.
 
+## Android
+
+Unter [Releases](https://github.com/Bigsmoke002/SH-Tunebridge/releases) liegt auch die Handy-App als
+`SH-Tunebridge-<version>.apk` (ab Android 10). Hat sich an ihr nichts geändert, hat ein Release keine APK und verweist auf
+die letzte Version mit APK. Im Google Play Store gibt es die App nicht, und sie nutzt keine Google-Play-Dienste.
+
+1. APK auf dem Handy herunterladen und öffnen.
+2. Android fragt einmal, ob Apps aus dieser Quelle erlaubt sind. Google Play Protect kann zusätzlich einen App-Scan
+   empfehlen, weil die App nicht aus dem Play Store kommt.
+3. Neue Versionen findet die App selbst: *Mehr → Über → Nach Updates suchen*, auf Wunsch automatisch einmal am Tag.
+   Angeboten werden nur signierte Versionen.
+
+Die App erkennt Songs auch ohne PC, über das Mikrofon oder direkt aus dem Handy-Ton. SoundCloud sperrt das Mithören. Tippe
+dort auf *Teilen → Mehr → SH-Tunebridge*, dann landet der Song im Verlauf.
+
+**Mit dem PC koppeln:** am PC unter *Einstellungen → Handy und Discord* auf *Handy koppeln* klicken, am Handy
+*Mehr → Mit PC koppeln* öffnen und den QR-Code scannen. Gekoppelt wird erst, wenn du auf beiden Geräten bestätigst.
+Danach gleichen sich Verlauf und Playlists im eigenen Netz direkt ab, Ende-zu-Ende verschlüsselt. Unterwegs läuft der
+Abgleich über den Server des Entwicklers, aber nur, wenn du das an PC und Handy einschaltest.
+
 ## Datenschutz
 
 Kein Tracking, keine Werbung, kein Konto. Standardmäßig bleibt alles auf deinem Rechner. Beim ersten Start
@@ -242,7 +262,9 @@ ohne Duplikate. Vor jeder Wiederherstellung wird der aktuelle Stand automatisch 
      Push, baut das AppImage (Docker, ubuntu:22.04) und lädt es mit signiertem Manifest hoch.
   3. Der Tag startet die CI „build“ (Windows-zip, macOS-dmg). Danach `./scripts/publish-platforms.sh X.Y.Z`
      (prüft, signiert die Manifeste und lädt hoch). macOS-Runner manchmal überlastet → `gh run rerun`.
-  4. Änderungen in `CHANGELOG.md` eintragen.
+  4. Handy-App, nur wenn sich dort etwas geändert hat: mit `./scripts/publish-android.sh --test` bauen, auf einem echten
+     Handy testen, dann `./scripts/publish-android.sh X.Y.Z`.
+  5. Änderungen in `CHANGELOG.md` eintragen.
 - Die App prüft beim Start, danach **stündlich** (und unter *Einstellungen → Allgemein → Jetzt prüfen*) auf neue
   **signierte** Versionen; nach einem Fehler (offline) nach 15 Minuten erneut. Sie zeigt die Änderungen, sichert
   die DB und installiert erst nach Klick. Unsignierte oder fremd signierte Versionen werden ignoriert; ein
@@ -371,7 +393,8 @@ Titel/Künstler/Dauer. Remix/VIP/Edit wird **nicht** mit dem Original verwechsel
 - [x] Windows und macOS (erste Version)
 - [x] Gemeinschafts-Genre-Datenbank, Playlists teilen (E2E), öffentliches Verzeichnis
 - [x] Set-Planer, Doppelte Songs, „Neu für dich“ mit Filtern, globale Suche, BPM/Tonart bei ähnlichen Songs
-- [ ] Android (in Planung)
+- [x] Android-App: Erkennen, Verlauf, Playlists, Abgleich mit dem PC
+- [x] Eigenständiges Programm ohne lokalen Server
 - [ ] Windows/macOS: „Was spielt gerade?“ über die System-Mediensteuerung
 - [ ] Lokale Audio-Prüfung auf KI-Musik (offenes Modell, optional)
 - [ ] `transfer` mit Report unsicherer Treffer (CSV/HTML zum Abhaken)

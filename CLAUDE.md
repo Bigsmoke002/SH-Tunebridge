@@ -16,6 +16,9 @@ Höchstens Grauzone, nie klar rechtswidrig – niemand darf zu Schaden kommen. S
 
 ## Technik
 - Python 3.14, uv, FastAPI + pywebview (Qt), Vanilla-JS ohne Build-Schritt.
+- **Kein lokaler Server, kein Port** (seit 0.15.0, entschieden 2026-12-24): Fenster und App-Logik laufen im selben Programm
+  (`appwindow.py`, `inproc.py`), der Begleiter spricht über `ipc.py`. Ausnahmen: Rückleitung während einer Anmeldung
+  (`loopback.py`), gekoppelte Handys (`phone.py`), KI auf diesem PC (`llm.py`). Neue Funktionen bekommen keinen Port.
 - Tests: `uv run pytest -q`. Releases nur signiert: `./scripts/release.sh X.Y.Z "Titel" "Punkt" …`.
 - Ablauf Release, Windows-Test und Gemeinschafts-Genre-Datenbank: README.md › „Updates & Releases“; Änderungen in CHANGELOG.md.
 - Tests nie gegen die echte Datenbank (`data/`): `tests/conftest.py` isoliert DATA/DB/Outbox/Schlüssel.
@@ -28,7 +31,7 @@ Höchstens Grauzone, nie klar rechtswidrig – niemand darf zu Schaden kommen. S
 
 ## Release-Regeln (vereinbart 2026-11-03)
 1. **Kein Release ohne grünen Probelauf:** vorher `gh workflow run build --ref main` – Linux, Windows und macOS
-   inkl. Rauchtest (Server und App-Fenster) grün. Rot = nichts veröffentlichen.
+   inkl. Rauchtest (App-Fenster geht auf, kein offener Port) grün. Rot = nichts veröffentlichen.
 2. **Windows-VM-Pflicht:** Änderungen an Fenster, Updater, Begleiter oder Paketbau vor dem Release zusätzlich in der
    lokalen Windows-VM testen.
 3. **Updater-Echttest:** jede Updater-Änderung mit einem echten Update von der vorigen veröffentlichten Version
