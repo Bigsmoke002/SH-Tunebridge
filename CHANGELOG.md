@@ -3,7 +3,7 @@
 Alle Versionen sind mit dem Release-Schlüssel signiert (siehe `src/tunebridge/release_signers`).
 Der Updater installiert nur signierte Versionen.
 
-## Unveröffentlicht (0.15.3)
+## 0.15.3 – 2026-12-26
 - **Deine KI-Markierungen bleiben erhalten.** Hattest du einen Song selbst als „KI“ oder „nicht KI“ markiert, ging das
   beim Leeren der Zwischenspeicher verloren. Jetzt bleiben diese Markierungen immer stehen.
 - **Link oder Datei: Hinweis bei langen Playlists.** Spotify, Apple Music und YouTube zeigen über einen Link oft nur die
